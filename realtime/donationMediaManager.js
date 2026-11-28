@@ -418,7 +418,8 @@ class Session {
     this.recordDonations([[item, { status: how.status, at: Date.now(), author }]]);
     const outcome = this.music.finished(item, how, author, { live: this.live.live });
     if (item.fromPlaylist) this.journal(item, how, outcome, author);
-    if (!outcome || outcome === "heard" || !(q.radio || q.infinite)) return;
+    // Not the background's own track: neither its tail nor its growth is the radio's business.
+    if (!outcome || outcome === "heard" || outcome === "chosen" || !(q.radio || q.infinite)) return;
     const tail = q.upNext.filter((u) => q.isRadioTail(u)).length;
     if (tail > 0 && (outcome === "skipEarly" || outcome === "skipMid")) {
       q.replaceRadioTail(this.music.nextNow(q, { ...q.feedExclusions({ repeats: true, tail: false }), limit: tail }));
