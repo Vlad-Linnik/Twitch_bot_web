@@ -57,20 +57,37 @@
         </div>
       </div>
       <p data-wheel-custom class="-mt-1 mb-2 text-right text-[11px] text-stone-500" hidden><%= st('wheel.weightsCustom') %></p>
-      <%# Which films go on the wheel: the top N by votes, everything above N votes, or by hand
-          with the boxes below. Each button only ticks and unticks - the boxes stay editable. %>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 text-xs text-stone-400">
-        <span class="inline-flex items-center gap-1.5">
-          <button type="button" data-wheel-pick="top" class="media-wheel-chip"><%= st('wheel.pickTop') %></button>
-          <input type="number" data-wheel-pick-top min="1" max="999" step="1" value="10" aria-label="<%= st('wheel.pickTop') %>"
-                 class="w-12 rounded bg-stone-950/60 border border-stone-700 text-right tabular-nums text-stone-100 px-1.5 py-0.5 focus:outline-none focus:border-(--sec-accent) disabled:opacity-50" />
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <button type="button" data-wheel-pick="above" class="media-wheel-chip"><%= st('wheel.pickAbove') %></button>
-          <input type="number" data-wheel-pick-above min="-999" max="9999" step="1" value="0" aria-label="<%= st('wheel.pickAbove') %>"
-                 class="w-12 rounded bg-stone-950/60 border border-stone-700 text-right tabular-nums text-stone-100 px-1.5 py-0.5 focus:outline-none focus:border-(--sec-accent) disabled:opacity-50" />
-        </span>
+      <%# Which films go on the wheel: picked by hand with the boxes, the top N by votes, or every
+          film with more than N votes. A rule re-applies as soon as its number changes and again on
+          every visit (the votes move); ticking a box by hand switches back to "by hand". %>
+      <div class="flex items-center gap-2 mb-2">
+        <span class="text-xs text-stone-500"><%= st('wheel.pick') %></span>
+        <div class="ml-auto inline-flex gap-1 p-1 rounded-full bg-stone-950/50 ring-1 ring-white/5" role="radiogroup" aria-label="<%= st('wheel.pick') %>">
+          <% [['manual', 'pickManual'], ['top', 'pickTopTab'], ['above', 'pickAboveTab']].forEach(function(p) { %>
+            <button type="button" data-wheel-pick="<%= p[0] %>" role="radio" aria-checked="false" title="<%= st('wheel.pickHint.' + p[0]) %>"
+                    class="px-2.5 py-1 rounded-full text-xs font-semibold transition-colors text-stone-400 hover:text-(--sec-accent-soft) aria-checked:bg-(--sec-accent) aria-checked:text-stone-950 disabled:cursor-default">
+              <%= st('wheel.' + p[1]) %>
+            </button>
+          <% }) %>
+        </div>
       </div>
+      <% [['top', 'pickTopBefore', 'pickTopAfter', 1, 999, 10], ['above', 'pickAboveBefore', 'pickAboveAfter', 0, 9999, 0]].forEach(function(p) { %>
+        <div data-wheel-pick-rule="<%= p[0] %>" class="flex items-center justify-end gap-2 mb-2 text-sm text-stone-300" hidden>
+          <span><%= st('wheel.' + p[1]) %></span>
+          <span class="inline-flex items-stretch rounded-full ring-1 ring-stone-700 overflow-hidden focus-within:ring-(--sec-accent)">
+            <button type="button" data-wheel-step="-1" aria-label="&minus;1" class="w-7 text-stone-400 hover:text-(--sec-accent-soft) hover:bg-white/5 disabled:opacity-40">&minus;</button>
+            <input type="number" data-wheel-pick-<%= p[0] %> min="<%= p[3] %>" max="<%= p[4] %>" step="1" value="<%= p[5] %>" inputmode="numeric"
+                   aria-label="<%= st('wheel.' + p[1]) %> <%= st('wheel.' + p[2]) %>"
+                   class="media-wheel-num w-11 bg-stone-950/60 text-center tabular-nums font-semibold text-stone-100 py-0.5 focus:outline-none disabled:opacity-50" />
+            <button type="button" data-wheel-step="1" aria-label="+1" class="w-7 text-stone-400 hover:text-(--sec-accent-soft) hover:bg-white/5 disabled:opacity-40">+</button>
+          </span>
+          <span><%= st('wheel.' + p[2]) %></span>
+        </div>
+      <% }) %>
+      <%# What the chosen way of picking does, in a sentence: "top N" and "over N" are not obvious. %>
+      <% ['manual', 'top', 'above'].forEach(function(m) { %>
+        <p data-wheel-pick-hint="<%= m %>" class="-mt-1 mb-3 text-[11px] leading-snug text-stone-500" hidden><%= st('wheel.pickHint.' + m) %></p>
+      <% }) %>
       <div class="flex items-center gap-3 mb-2 text-xs">
         <button type="button" data-wheel-all="1" class="text-stone-400 hover:text-(--sec-accent-soft) disabled:opacity-40"><%= st('wheel.all') %></button>
         <button type="button" data-wheel-all="0" class="text-stone-400 hover:text-(--sec-accent-soft) disabled:opacity-40"><%= st('wheel.none') %></button>

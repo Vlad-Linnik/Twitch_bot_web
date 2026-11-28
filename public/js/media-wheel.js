@@ -76,6 +76,10 @@
   hideOutEl.checked = Boolean(saved.hideOut);
   if (Number.isInteger(saved.pickTop)) pickTopEl.value = String(saved.pickTop);
   if (Number.isInteger(saved.pickAbove)) pickAboveEl.value = String(saved.pickAbove);
+  // Which films are on the wheel: ticked by hand, or a rule over the votes. A rule is re-applied on
+  // every visit, like the "by votes" weights, so it follows the voting rather than a snapshot of it.
+  let pickMode = ["manual", "top", "above"].includes(saved.pickMode) ? saved.pickMode : "manual";
+  applyPick();
   let emote = saved.emote && typeof saved.emote.url === "string" ? saved.emote : null;
 
   const eliminated = []; // option ids in the order they dropped out
@@ -95,6 +99,25 @@
     return Number.isFinite(n) ? n : fallback;
   }
 
+  function clampInput(input) {
+    const n = Math.min(Number(input.max), Math.max(Number(input.min), intOf(input, Number(input.min))));
+    input.value = String(n);
+    return n;
+  }
+
+  // The top N by votes (ties by the list's own order: score, then title - the server sorts it so),
+  // or every film with more than N votes. "manual" leaves the boxes as they are.
+  function applyPick() {
+    if (pickMode === "top") {
+      const n = Math.max(1, intOf(pickTopEl, 10));
+      const top = new Set([...options].sort((x, y) => y.score - x.score).slice(0, n).map((o) => o.id));
+      for (const o of options) o.on = top.has(o.id);
+    } else if (pickMode === "above") {
+      const n = intOf(pickAboveEl, 0);
+      for (const o of options) o.on = o.score > n;
+    }
+  }
+
   function clampDuration(v) {
     const n = Number(v);
     return Number.isFinite(n) ? Math.min(120, Math.max(1, Math.round(n * 2) / 2)) : 6;
@@ -109,7 +132,7 @@
     }
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        mode, weightMode, duration: clampDuration(durationEl.value), auto: autoEl.checked, hideOut: hideOutEl.checked, weights, off, emote,
+        mode, weightMode, pickMode, duration: clampDuration(durationEl.value), auto: autoEl.checked, hideOut: hideOutEl.checked, weights, off, emote,
         pickTop: intOf(pickTopEl, 10), pickAbove: intOf(pickAboveEl, 0),
       }));
     } catch (_) { /* private mode, full storage: the wheel still works, it just forgets */ }
@@ -244,6 +267,7 @@
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = "high";
     draw();
   }
 
@@ -275,12 +299,47 @@
     if (h < r * 1.04) { h = r * 1.04; w = h / 1.5; }
     if (theta >= Math.PI) { h = Math.max(h, 2 * r); w = Math.max(w, h / 1.5); }
     // Cover-crop whatever the picture's own proportions are.
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
+    const src = scaledPoster(img, h * (window.devicePixelRatio || 1));
+    const iw = src.width;
+    const ih = src.height;
     const scale = Math.max(w / iw, h / ih);
     const sw = w / scale;
     const sh = h / scale;
-    ctx.drawImage(img, (iw - sw) / 2, 0, sw, sh, -w / 2, -r, w, h);
+    ctx.drawImage(src, (iw - sw) / 2, 0, sw, sh, -w / 2, -r, w, h);
+  }
+
+  // A cover is several times larger than its sector, and a canvas shrinks a picture by sampling
+  // only a few of its pixels - which pixels changes with every angle, so a turning or resizing
+  // cover shimmers and looks like it shakes. Each cover is therefore pre-shrunk, in halving steps
+  // (each step averages its pixels properly), to the first power-of-two height at or above what
+  // is drawn: the last shrink on the canvas is then never below one half. One copy per size step,
+  // so a sector growing or collapsing costs a handful of copies, not one per frame.
+  const posterCache = new WeakMap();
+  function scaledPoster(img, px) {
+    const target = Math.max(32, 2 ** Math.ceil(Math.log2(Math.max(1, px))));
+    if (target >= img.naturalHeight) return img;
+    let byImg = posterCache.get(img);
+    if (!byImg) { byImg = new Map(); posterCache.set(img, byImg); }
+    let out = byImg.get(target);
+    if (out) return out;
+    let cur = img;
+    let cw = img.naturalWidth;
+    let ch = img.naturalHeight;
+    while (ch > target) {
+      const nh = Math.max(target, Math.ceil(ch / 2));
+      const nw = Math.max(1, Math.round((cw * nh) / ch));
+      const c = document.createElement("canvas");
+      c.width = nw;
+      c.height = nh;
+      const cx = c.getContext("2d");
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(cur, 0, 0, cw, ch, 0, 0, nw, nh);
+      cur = c;
+      cw = nw;
+      ch = nh;
+    }
+    byImg.set(target, cur);
+    return cur;
   }
 
   function draw() {
@@ -417,6 +476,7 @@
       box.setAttribute("aria-label", o.title);
       box.addEventListener("change", () => {
         o.on = box.checked;
+        pickMode = "manual";
         changed(450);
       });
 
@@ -496,7 +556,13 @@
       b.disabled = locked();
     }
     $("[data-wheel-custom]").hidden = weightMode !== "custom";
-    for (const b of root.querySelectorAll("[data-wheel-all], [data-wheel-pick]")) b.disabled = locked();
+    for (const b of root.querySelectorAll("[data-wheel-pick]")) {
+      b.setAttribute("aria-checked", String(b.dataset.wheelPick === pickMode));
+      b.disabled = locked();
+    }
+    for (const r of root.querySelectorAll("[data-wheel-pick-rule]")) r.hidden = r.dataset.wheelPickRule !== pickMode;
+    for (const h of root.querySelectorAll("[data-wheel-pick-hint]")) h.hidden = h.dataset.wheelPickHint !== pickMode;
+    for (const b of root.querySelectorAll("[data-wheel-all], [data-wheel-step]")) b.disabled = locked();
     pickTopEl.disabled = locked();
     pickAboveEl.disabled = locked();
     autoWrap.hidden = mode !== "elimination";
@@ -767,29 +833,41 @@
       changed(500);
     });
   }
-  // The top N by votes (ties by the list's own order: score, then title - the server sorts it so),
-  // or every film with more than N votes.
   for (const b of root.querySelectorAll("[data-wheel-pick]")) {
     b.addEventListener("click", () => {
-      if (locked()) return;
-      if (b.dataset.wheelPick === "top") {
-        const n = Math.max(1, intOf(pickTopEl, 10));
-        pickTopEl.value = String(n);
-        const top = new Set([...options].sort((x, y) => y.score - x.score).slice(0, n).map((o) => o.id));
-        for (const o of options) o.on = top.has(o.id);
-      } else {
-        const n = intOf(pickAboveEl, 0);
-        pickAboveEl.value = String(n);
-        for (const o of options) o.on = o.score > n;
-      }
+      if (locked() || pickMode === b.dataset.wheelPick) return;
+      pickMode = b.dataset.wheelPick;
+      applyPick();
       changed(500);
     });
   }
-  pickTopEl.addEventListener("change", save);
-  pickAboveEl.addEventListener("change", save);
+  // A rule's number applies while it is being typed, and the -/+ beside it step it by one.
+  for (const input of [pickTopEl, pickAboveEl]) {
+    input.addEventListener("input", () => {
+      if (locked() || input.value === "" || !Number.isFinite(Number(input.value))) return;
+      applyPick();
+      changed(450);
+    });
+    input.addEventListener("change", () => {
+      clampInput(input);
+      applyPick();
+      changed(450);
+    });
+  }
+  for (const b of root.querySelectorAll("[data-wheel-step]")) {
+    b.addEventListener("click", () => {
+      if (locked()) return;
+      const input = b.parentElement.querySelector("input");
+      input.value = String(intOf(input, 0) + Number(b.dataset.wheelStep));
+      clampInput(input);
+      applyPick();
+      changed(450);
+    });
+  }
   for (const b of root.querySelectorAll("[data-wheel-all]")) {
     b.addEventListener("click", () => {
       for (const o of options) o.on = b.dataset.wheelAll === "1";
+      pickMode = "manual";
       changed(500);
     });
   }

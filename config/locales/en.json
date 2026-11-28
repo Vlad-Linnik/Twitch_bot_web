@@ -2128,8 +2128,19 @@
       "emoteFailed": "Could not load the emotes.",
       "onWheel": "On the wheel: {{n}}",
       "weightsCustom": "Custom weights - pick a mode to reset them",
-      "pickTop": "Top by votes",
-      "pickAbove": "Votes above"
+      "pick": "Pick",
+      "pickManual": "By hand",
+      "pickTopTab": "Top N",
+      "pickAboveTab": "Over N",
+      "pickTopBefore": "Top",
+      "pickTopAfter": "by votes",
+      "pickAboveBefore": "More than",
+      "pickAboveAfter": "votes",
+      "pickHint": {
+        "manual": "Tick the films in the list that go on the wheel.",
+        "top": "The N films with the most votes go on the wheel. Votes are promote minus not now.",
+        "above": "Every film with more than N votes goes on the wheel. Votes are promote minus not now."
+      }
     }
   },
   "gamesStream": {
