@@ -1950,7 +1950,7 @@
         "poster_invalid": "The poster didn't work: an image up to 5 MB.",
         "duplicate": "This card already exists on the channel: the IMDb, TMDB or Shikimori id matches.",
         "source_unavailable": "The search source didn't answer just now - pick the result again or fill the fields by hand.",
-        "too_many_open": "You already have three suggestions waiting - wait for the moderators to answer.",
+        "too_many_open": "You cannot have more suggestions waiting: your limit is {{limit}}. Wait for the moderators to answer, or ask them for more room.",
         "duplicate_watched": "This one was already watched on stream:",
         "duplicate_open": "This one is already suggested - support it with a vote:",
         "duplicate_rejected": "This one was suggested before and rejected:",
@@ -2014,7 +2014,8 @@
       "submit": "Suggest",
       "by": "Suggested by",
       "rejectedBecause": "Rejected:",
-      "rejectedBy": "Rejected by"
+      "rejectedBy": "Rejected by",
+      "quota": "Your suggestions waiting for a decision: {{open}} of {{limit}}."
     },
     "vote": {
       "promote": "Promote - I want this watched",
@@ -2141,6 +2142,13 @@
         "top": "The N films with the most votes go on the wheel. Votes are promote minus not now.",
         "above": "Every film with more than N votes goes on the wheel. Votes are promote minus not now."
       }
+    },
+    "allowance": {
+      "waiting": "Waiting:",
+      "of": "of",
+      "more": "one more",
+      "moreHint": "Let the author have one more suggestion waiting",
+      "less": "Take back one added place"
     }
   },
   "gamesStream": {
@@ -2501,7 +2509,8 @@
       "connect": "Connected",
       "disconnect": "Disconnected",
       "regenerate": "New links",
-      "streamerRating": "Streamer score changed"
+      "streamerRating": "Streamer score changed",
+      "suggestAllowance": "Suggestion limit changed"
     },
     "colChanges": "What changed",
     "rawDetails": "Raw data",
@@ -3489,7 +3498,8 @@
         "approvePoster": "Cover approved",
         "removePoster": "Cover removed",
         "steamSync": "Steam reviews refreshed by hand",
-        "streamerRating": "Streamer score changed"
+        "streamerRating": "Streamer score changed",
+        "suggestAllowance": "Viewer's suggestion limit changed"
       },
       "mediaComment": {
         "delete": "Comment under a card deleted",

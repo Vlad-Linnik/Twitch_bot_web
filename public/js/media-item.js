@@ -10,6 +10,8 @@
 //       * re-clicking your own score takes it back;
 //       * the post goes by fetch and the average, the count, the stars and the note are patched in
 //         place, with public/js/star-burst.js's animation.
+//   - the author's room for suggestions (moderators only): the -/+ post by fetch and the
+//     "waiting N of M" numbers are patched in place.
 //   - "← all films": when this page was opened from the grid, the link goes BACK in history rather
 //     than to a fresh grid, so the visitor lands where they were - same scroll, same filters, same
 //     cards loaded on scroll (bfcache, or public/js/infinite-list.js's restore on a back_forward
@@ -202,4 +204,44 @@
   });
 
   sync();
+})();
+
+(() => {
+  const form = document.querySelector("[data-suggest-allowance]");
+  if (!form) return;
+  const openEl = form.querySelector("[data-allowance-open]");
+  const limitEl = form.querySelector("[data-allowance-limit]");
+  const minus = form.querySelector("[data-allowance-minus]");
+  const plus = form.querySelector("[data-allowance-plus]");
+  let busy = false;
+  form.addEventListener("submit", async (event) => {
+    const submitter = event.submitter;
+    if (!submitter || !submitter.name) return;
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const body = new URLSearchParams(new FormData(form));
+    body.set(submitter.name, submitter.value);
+    try {
+      const response = await fetch(form.action, { method: "POST", body, headers: { Accept: "application/json" } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(`status ${response.status}`);
+      openEl.textContent = String(data.open);
+      limitEl.textContent = String(data.limit);
+      limitEl.classList.toggle("text-amber-300", data.open >= data.limit);
+      limitEl.classList.toggle("text-stone-100", data.open < data.limit);
+      minus.disabled = !data.extra;
+      plus.disabled = data.extra >= data.max;
+    } catch (_) {
+      // The plain form still works: post it the ordinary way, with the button that was pressed.
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = submitter.name;
+      hidden.value = submitter.value;
+      form.append(hidden);
+      form.submit();
+    } finally {
+      busy = false;
+    }
+  });
 })();

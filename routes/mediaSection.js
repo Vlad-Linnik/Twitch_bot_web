@@ -14,7 +14,8 @@
 //     never by the owner (they have their own), and only counted in the average for someone who
 //     has chatted in the channel (db/chatPresenceRepo.js);
 //   - suggesting a film: levels 0-2, and any logged-in viewer who has chatted in the channel, at
-//     most three waiting at a time; no duplicates in any status (lib/mediaSuggestions.js). A viewer
+//     most three waiting at a time (a moderator may give one person more - the "discussions"
+//     right again, db/mediaSuggestionAllowancesRepo.js); no duplicates in any status (lib/mediaSuggestions.js). A viewer
 //     may upload a cover, through the barrier in lib/userImageGuard.js, and it stays hidden from
 //     everyone but its author and 0-2 until approved;
 //   - promote / not-now votes on suggestions: anyone logged in, the author included; counted for
@@ -34,6 +35,7 @@ const multer = require("multer");
 const mediaItemsRepo = require("../db/mediaItemsRepo");
 const mediaRatingsRepo = require("../db/mediaRatingsRepo");
 const mediaSuggestionVotesRepo = require("../db/mediaSuggestionVotesRepo");
+const mediaSuggestionAllowancesRepo = require("../db/mediaSuggestionAllowancesRepo");
 const mediaThreads = require("../db/mediaThreads");
 const notificationsRepo = require("../db/notificationsRepo");
 const chatPresenceRepo = require("../db/chatPresenceRepo");
@@ -342,6 +344,15 @@ function createMediaSectionRouter(cfg) {
     if (req.permission <= 2) return { allowed: true };
     const chatted = await chatPresenceRepo.hasChatted(req.channel.channelLogin, req.user.userId);
     return suggestions.canSuggest({ loggedIn: true, permission: req.permission, chatted }) ? { allowed: true } : { allowed: false, reason: "chat" };
+  }
+
+  // One person's waiting suggestions against their limit: {open, extra, limit}.
+  async function openSuggestionsOf(channelLogin, userId) {
+    const [open, extra] = await Promise.all([
+      mediaItemsRepo.countOpenSuggestions(channelLogin, KIND, userId),
+      mediaSuggestionAllowancesRepo.getExtra(channelLogin, KIND, userId),
+    ]);
+    return { open, extra, limit: suggestions.openLimit(extra) };
   }
 
   function gridUrl(channel, { tab, sort, q, type, genre, dir }, extra = {}) {
@@ -875,7 +886,9 @@ function createMediaSectionRouter(cfg) {
     try {
       const access = await suggestAccess(req);
       if (!access.allowed) return res.status(403).render("errors/403", { requiredLevel: null, message: res.locals.st("suggest.notAllowed") });
-      res.render("mediaForm", formModel(req, { mode: "suggest", values: { mediaType: cfg.view.defaultMediaType } }));
+      // Levels 0-2 have no limit; a viewer sees how many of theirs are waiting out of how many.
+      const quota = req.permission > 2 ? await openSuggestionsOf(req.channel.channelLogin, req.user.userId) : null;
+      res.render("mediaForm", formModel(req, { mode: "suggest", values: { mediaType: cfg.view.defaultMediaType }, extras: { quota } }));
     } catch (err) {
       next(err);
     }
@@ -903,16 +916,17 @@ function createMediaSectionRouter(cfg) {
   }
 
   router.post(`/:channel/${SECTION}/suggest`, requireLogin, write, uploadViewerPoster, verifyToken, async (req, res, next) => {
+    let quota = null;
     const reject = (status, errors, extra = {}) =>
-      res.status(status).render("mediaForm", formModel(req, { mode: "suggest", values: req.body, errors, ...extra }));
+      res.status(status).render("mediaForm", formModel(req, { mode: "suggest", values: req.body, errors, ...extra, extras: { quota } }));
     try {
       const { channel } = req;
       const access = await suggestAccess(req);
       if (!access.allowed) return res.status(403).render("errors/403", { requiredLevel: null, message: res.locals.st("suggest.notAllowed") });
       if (!suggestLimiterAllow(req.user.userId)) return reject(429, ["rate_limited"]);
       if (req.permission > 2) {
-        const open = await mediaItemsRepo.countOpenSuggestions(channel.channelLogin, KIND, req.user.userId);
-        if (open >= suggestions.MAX_OPEN_SUGGESTIONS) return reject(400, ["too_many_open"]);
+        quota = await openSuggestionsOf(channel.channelLogin, req.user.userId);
+        if (quota.open >= quota.limit) return reject(400, ["too_many_open"]);
       }
 
       const { errors, value } = cfg.parseSuggestionForm(req.body);
@@ -1010,6 +1024,38 @@ function createMediaSectionRouter(cfg) {
     reopen: { from: ["rejected"], to: "suggested" },
   };
 
+  // More (or less) room for the author of this card's suggestion: `delta` +1/-1 on their extra.
+  // Keyed by the card so the person is the one who really suggested something here - a moderator
+  // never types a user id. Answers JSON to the page's script, a redirect without it.
+  router.post(`/:channel/${SECTION}/:id/allowance`, edit, settingsWriteLimiter, verifyToken, async (req, res, next) => {
+    try {
+      const item = await loadCard(req);
+      if (!item || !item.suggestion?.userId) return wantsJson(req) ? res.status(404).json({ ok: false }) : res.status(404).render("errors/404");
+      const delta = Number(req.body.delta);
+      if (delta !== 1 && delta !== -1) return wantsJson(req) ? res.status(400).json({ ok: false }) : res.redirect(`/${req.channel.channelLogin}/${SECTION}/${item._id}#allowance`);
+      const { channelLogin } = req.channel;
+      const author = item.suggestion;
+      const current = await mediaSuggestionAllowancesRepo.getExtra(channelLogin, KIND, author.userId);
+      const { before, after } = await mediaSuggestionAllowancesRepo.setExtra(channelLogin, KIND, author.userId, current + delta, {
+        login: author.login,
+        updatedBy: req.user.userId,
+      });
+      if (before !== after) {
+        const who = author.displayName || author.login;
+        if (req.permission === 0) {
+          await adminActionLogsRepo.logAction({ admin: req.user, action: "media.suggestAllowance", target: `${channelLogin}:${author.userId}`, details: `${who}: +${before} -> +${after}` });
+        } else {
+          await settingsChangeLogRepo.logChange({ channelLogin, user: req.user, category: "media", action: "suggestAllowance", target: who, before: suggestions.openLimit(before), after: suggestions.openLimit(after) });
+        }
+      }
+      const quota = await openSuggestionsOf(channelLogin, author.userId);
+      if (wantsJson(req)) return res.json({ ok: true, ...quota, max: suggestions.MAX_EXTRA_SUGGESTIONS });
+      res.redirect(`/${channelLogin}/${SECTION}/${item._id}#allowance`);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post(`/:channel/${SECTION}/:id/decide`, edit, settingsWriteLimiter, verifyToken, async (req, res, next) => {
     try {
       const item = await loadCard(req);
@@ -1100,6 +1146,9 @@ function createMediaSectionRouter(cfg) {
         // Who rejected it: `decidedBy` keeps only the user id, the name comes from the profile cache.
         item.status === "rejected" && item.decidedBy ? profileCacheRepo.getOrFetchProfile(item.decidedBy).catch(() => null) : Promise.resolve(null),
       ]);
+      // For whoever can decide suggestions: how many of the author's are waiting, out of how many
+      // they may have, and the control to give them more room.
+      const allowance = editor && item.suggestion?.userId ? await openSuggestionsOf(channel.channelLogin, item.suggestion.userId) : null;
       const poster = posterFor(item, viewer);
       const [[decorated], info] = await Promise.all([
         cfg.decorateRows ? cfg.decorateRows(channel, [item]) : [item],
@@ -1139,6 +1188,7 @@ function createMediaSectionRouter(cfg) {
         rateAsStreamer: ownerHere,
         canRate: Boolean(req.user) && (ownerHere || permission !== 1) && suggestions.isRatable(item),
         canEdit: editor,
+        allowance: allowance ? { ...allowance, max: suggestions.MAX_EXTRA_SUGGESTIONS } : null,
         decisions: editor ? Object.keys(DECISIONS).filter((key) => DECISIONS[key].from.includes(item.status)) : [],
         decidedFlash: typeof req.query.decided === "string" ? req.query.decided : null,
         csrf: req.user ? res.locals.csrfToken || "" : "",

@@ -136,6 +136,22 @@
             <% if (item.suggestion.note) { %>
               <p class="mt-1 text-sm text-stone-200 whitespace-pre-line border-l-2 border-emerald-500/50 pl-3"><%= item.suggestion.note %></p>
             <% } %>
+            <% if (allowance) { %>
+              <%# For whoever decides suggestions: the author's waiting suggestions against their own
+                  limit, and room for more. Works as a plain form; public/js/media-item.js patches
+                  the numbers in place instead of reloading. %>
+              <form id="allowance" method="post" action="<%= base %>/allowance" data-suggest-allowance
+                    class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-400">
+                <input type="hidden" name="_csrf" value="<%= csrf %>" />
+                <span><%= st('allowance.waiting') %> <b data-allowance-open class="text-stone-100 tabular-nums"><%= allowance.open %></b> <%= st('allowance.of') %> <b data-allowance-limit class="tabular-nums <%= allowance.open >= allowance.limit ? 'text-amber-300' : 'text-stone-100' %>"><%= allowance.limit %></b></span>
+                <span class="inline-flex rounded-full ring-1 ring-stone-700 overflow-hidden">
+                  <button type="submit" name="delta" value="-1" data-allowance-minus title="<%= st('allowance.less') %>" aria-label="<%= st('allowance.less') %>"
+                          class="px-2 py-0.5 text-stone-400 hover:text-stone-100 hover:bg-white/5 disabled:opacity-40 disabled:pointer-events-none"<% if (!allowance.extra) { %> disabled<% } %>>&minus;</button>
+                  <button type="submit" name="delta" value="1" data-allowance-plus title="<%= st('allowance.moreHint') %>"
+                          class="px-2.5 py-0.5 font-semibold text-emerald-300 hover:bg-emerald-500/10 border-l border-stone-700 disabled:opacity-40 disabled:pointer-events-none"<% if (allowance.extra >= allowance.max) { %> disabled<% } %>>+ <%= st('allowance.more') %></button>
+                </span>
+              </form>
+            <% } %>
           </div>
         <% } %>
         <% if (item.status === 'rejected' && (item.rejectReason || item.rejectedBy)) { %>

@@ -21,12 +21,16 @@
 <main class="pt-14 max-w-2xl mx-auto px-6 py-12">
   <a href="<%= back %>" data-transition="backward" class="inline-block mb-4 text-sm text-neutral-500 hover:text-neutral-300">&larr; <%= st('form.back') %></a>
   <h1 class="text-2xl font-bold text-neutral-100 mb-1"><%= st(heading) %></h1>
-  <p class="text-sm text-neutral-500 mb-8"><%= suggesting ? st('suggest.intro', { login: channel.channelLogin }) : channel.channelLogin %></p>
+  <p class="text-sm text-neutral-500 <%= suggesting && locals.quota ? 'mb-2' : 'mb-8' %>"><%= suggesting ? st('suggest.intro', { login: channel.channelLogin }) : channel.channelLogin %></p>
+  <% if (suggesting && locals.quota) { %>
+    <%# A viewer's own count: how many of theirs wait for a decision, out of how many they may have. %>
+    <p class="text-sm mb-8 <%= locals.quota.open >= locals.quota.limit ? 'text-amber-300' : 'text-neutral-400' %>"><%= st('suggest.quota', { open: locals.quota.open, limit: locals.quota.limit }) %></p>
+  <% } %>
 
   <% if (errors.length) { %>
     <div class="mb-6 rounded-md border border-red-800 bg-red-950/50 text-red-300 text-sm px-4 py-3">
       <ul class="list-disc pl-4 space-y-0.5">
-        <% errors.forEach(function(code) { %><li><%= st('form.error.' + code) %></li><% }) %>
+        <% errors.forEach(function(code) { %><li><%= st('form.error.' + code, { limit: locals.quota ? locals.quota.limit : 3 }) %></li><% }) %>
       </ul>
       <% if (duplicate) { %>
         <%# The card the suggestion ran into: watched, still open (vote for it there), or rejected
