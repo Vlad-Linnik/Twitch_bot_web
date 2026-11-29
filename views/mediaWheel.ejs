@@ -71,7 +71,7 @@
           <% }) %>
         </div>
       </div>
-      <% [['top', 'pickTopBefore', 'pickTopAfter', 1, 999, 10], ['above', 'pickAboveBefore', 'pickAboveAfter', 0, 9999, 0]].forEach(function(p) { %>
+      <% [['top', 'pickTopBefore', 'pickTopAfter', 1, 999, 10], ['above', 'pickAboveBefore', 'pickAboveAfter', -9999, 9999, 0]].forEach(function(p) { %>
         <div data-wheel-pick-rule="<%= p[0] %>" class="flex items-center justify-end gap-2 mb-2 text-sm text-stone-300" hidden>
           <span><%= st('wheel.' + p[1]) %></span>
           <span class="inline-flex items-stretch rounded-full ring-1 ring-stone-700 overflow-hidden focus-within:ring-(--sec-accent)">
