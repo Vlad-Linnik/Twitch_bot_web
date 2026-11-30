@@ -13,6 +13,35 @@
   const stars = [...panel.querySelectorAll("[data-star]")];
   const note = panel.querySelector("[data-quick-note]");
   const fill = (template, n) => template.replace("{{n}}", String(n));
+  // The panel's own star markup, and whichever icon it shows now: the tile's data-rate-icon is
+  // "star", a built-in drawing kept in a <template> here, or an uploaded picture's URL
+  // (lib/mediaEasterEggs.js).
+  const starMarkup = stars.length ? stars[0].innerHTML : "";
+  const EGG_IMG_RE = /^\/uploads\/media\/eggs\/[a-f0-9]{32}\.webp$/;
+  let shownIcon = "star";
+  function iconNode(name) {
+    if (EGG_IMG_RE.test(name)) {
+      const img = document.createElement("img");
+      img.src = name;
+      img.alt = "";
+      img.draggable = false;
+      img.setAttribute("aria-hidden", "true");
+      img.className = "rate-img object-contain w-6 h-6 sm:w-7 sm:h-7 pointer-events-none";
+      return img;
+    }
+    const tpl = name !== "star" && panel.querySelector(`template[data-quick-icon="${name}"]`);
+    if (!tpl) return null;
+    return tpl.content.firstElementChild;
+  }
+  function useIcon(name) {
+    if (name === shownIcon) return;
+    const node = iconNode(name);
+    shownIcon = node ? name : "star";
+    for (const star of stars) {
+      if (node) star.replaceChildren(node.cloneNode(true));
+      else star.innerHTML = starMarkup;
+    }
+  }
 
   const MINE = ["bg-(--sec-accent)/15", "ring-(--sec-accent)/50", "text-white", "hover:bg-(--sec-accent)/25"];
   const NONE = ["bg-white/5", "ring-white/10", "text-stone-400", "hover:ring-(--sec-accent)/60", "hover:text-(--sec-accent-soft)"];
@@ -59,6 +88,7 @@
     clearTimeout(closeTimer);
     trigger = next;
     current = Number(next.dataset.current) || 0;
+    useIcon(next.dataset.rateIcon || "star");
     note.hidden = true;
     note.textContent = "";
     sync();
@@ -177,7 +207,7 @@
       if (clearing) {
         if (window.starBurst) window.starBurst(svg, { clear: true });
       } else {
-        if (window.starCascade) window.starCascade(stars.slice(0, current).map((s) => s.querySelector("svg")));
+        if (window.starCascade) window.starCascade(stars.slice(0, current).map((s) => s.querySelector("svg, img")));
         if (window.starBurst) window.starBurst(svg);
       }
 

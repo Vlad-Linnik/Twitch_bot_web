@@ -168,7 +168,7 @@
       if (clearing) {
         if (window.starBurst) window.starBurst(myStar, { clear: true });
       } else {
-        if (window.starCascade) window.starCascade(stars.slice(0, current).map((s) => s.querySelector("svg")));
+        if (window.starCascade) window.starCascade(stars.slice(0, current).map((s) => s.querySelector("svg, img")));
         if (window.starBurst) window.starBurst(myStar);
       }
       // The streamer's own stars set the streamer's plate.

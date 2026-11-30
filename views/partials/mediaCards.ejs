@@ -74,11 +74,11 @@
       <% if (card.rate) { %>
         <% const mine = card.rate.mine; %>
         <a href="<%= card.rate.can ? cardHref + '#rating' : '/auth/login?returnTo=' + encodeURIComponent(cardHref + '#rating') %>"
-           <% if (card.rate.can) { %>data-quick-rate="<%= cardHref %>/rate" data-current="<%= mine || '' %>" aria-haspopup="dialog"<% } %>
+           <% if (card.rate.can) { %>data-quick-rate="<%= cardHref %>/rate" data-current="<%= mine || '' %>" data-rate-icon="<%= card.rateIcon || 'star' %>" aria-haspopup="dialog"<% } %>
            title="<%= card.rate.can ? (mine ? st(card.rate.asStreamer ? 'quickRateMineStreamer' : 'quickRateMine', { n: mine }) : st('quickRate')) : st('loginToRate') %>"
            class="group/rate inline-flex items-center gap-1.5 h-8 pl-2 pr-2.5 rounded-full font-bold ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-(--sec-accent)
                   <%= mine ? 'bg-(--sec-accent)/15 ring-(--sec-accent)/50 text-white hover:bg-(--sec-accent)/25' : 'bg-white/5 ring-white/10 text-stone-400 hover:ring-(--sec-accent)/60 hover:text-(--sec-accent-soft)' %>">
-          <svg data-quick-star class="w-5 h-5 shrink-0 transition-colors <%= mine ? 'text-(--sec-accent)' : 'text-stone-500 group-hover/rate:text-(--sec-accent-soft)' %>" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L10 15l-5.4 3 1.2-6L1.3 7.8l6.1-.7z"/></svg>
+          <%- include('rateIcon', { icon: card.rateIcon || 'star', cls: 'w-5 h-5 shrink-0 transition-colors ' + (mine ? 'text-(--sec-accent)' : 'text-stone-500 group-hover/rate:text-(--sec-accent-soft)'), attrs: 'data-quick-star' }) %>
           <span data-quick-readout data-empty="<%= st('quickRate') %>"><%= mine || st('quickRate') %></span>
         </a>
       <% } %>

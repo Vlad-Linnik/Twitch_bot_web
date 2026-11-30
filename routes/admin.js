@@ -49,6 +49,9 @@ const steamShowcase = require("../lib/steamShowcase");
 const mediaItemsRepo = require("../db/mediaItemsRepo");
 const imdbRatingsSync = require("../jobs/imdbRatingsSync");
 const steamReviewsSync = require("../jobs/steamReviewsSync");
+const mediaEasterEggsRepo = require("../db/mediaEasterEggsRepo");
+const mediaEggImage = require("../lib/mediaEggImage");
+const { BUILTIN_ICONS: EGG_BUILTIN_ICONS } = require("../lib/mediaEasterEggs");
 
 const REJECT_REASON_MAX_LENGTH = 300;
 // The bot writes a fresh heartbeat doc every 30s (TwitchBot's index.js) - anything older than a
@@ -904,6 +907,77 @@ function uploadNewsImage(req, res, next) {
     next();
   });
 }
+
+// --- Card Easter eggs (/admin/media/eggs) ------------------------------------------------
+// A movie or game card whose title holds the given words shows another icon in place of the
+// rating stars, on every channel (lib/mediaEasterEggs.js). The icon is the built-in drawing or a
+// picture uploaded here.
+const eggUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: mediaEggImage.MAX_UPLOAD_BYTES, files: 1, fields: 8, parts: 9, fieldSize: 2048 },
+});
+const EGG_UPLOAD_ERRORS = { not_allowed_type: "eggImageType", unreadable: "eggImageType", too_large: "eggImageTooLarge" };
+
+function readEggUpload(req, res, next) {
+  eggUpload.single("image")(req, res, (err) => {
+    if (err) req.eggUploadError = err.code === "LIMIT_FILE_SIZE" ? "too_large" : "not_allowed_type";
+    next();
+  });
+}
+
+router.get("/admin/media/eggs", requireAdmin, async (req, res, next) => {
+  try {
+    res.render("adminMediaEggs", {
+      tab: "media-eggs",
+      eggs: await mediaEasterEggsRepo.listEggs(),
+      builtinIcons: EGG_BUILTIN_ICONS,
+      saved: typeof req.query.saved === "string" ? req.query.saved : null,
+      error: typeof req.query.error === "string" ? req.query.error : null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/admin/media/eggs", settingsWriteLimiter, requireAdmin, readEggUpload, verifyToken, async (req, res, next) => {
+  try {
+    const back = "/admin/media/eggs";
+    const fail = (code) => res.redirect(`${back}?error=${code}`);
+    if (req.body.action === "delete") {
+      const removed = await mediaEasterEggsRepo.deleteEgg(String(req.body.id || ""));
+      if (removed) {
+        await mediaEggImage.deleteEggImage(removed.icon);
+        await adminActionLogsRepo.logAction({ admin: req.user, action: "mediaEgg.delete", target: removed.match || String(req.body.id) });
+      }
+      return res.redirect(`${back}?saved=deleted`);
+    }
+
+    if (req.eggUploadError) return fail(EGG_UPLOAD_ERRORS[req.eggUploadError] || "eggImageType");
+    const match = typeof req.body.match === "string" ? req.body.match : "";
+    const note = typeof req.body.note === "string" ? req.body.note : "";
+    let icon = EGG_BUILTIN_ICONS.includes(req.body.builtin) ? req.body.builtin : null;
+    let uploaded = null;
+    if (req.file && req.file.buffer && req.file.buffer.length) {
+      try {
+        uploaded = await mediaEggImage.saveEggImage(req.file.buffer);
+      } catch (err) {
+        if (err instanceof mediaEggImage.PlaceholderError) return fail(EGG_UPLOAD_ERRORS[err.code] || "eggImageType");
+        throw err;
+      }
+      icon = uploaded;
+    }
+    if (!icon) return fail("eggNoIcon");
+    const saved = await mediaEasterEggsRepo.addEgg({ match, icon, note }, req.user && req.user.login);
+    if (!saved) {
+      if (uploaded) await mediaEggImage.deleteEggImage(uploaded);
+      return fail("eggMatch");
+    }
+    await adminActionLogsRepo.logAction({ admin: req.user, action: "mediaEgg.save", target: saved.match });
+    return res.redirect(`${back}?saved=added`);
+  } catch (err) {
+    next(err);
+  }
+});
 
 // --- Movie sources (/admin/media) -------------------------------------------------------
 // Which outside sources the card search uses, and the nightly IMDb rating pass: when it last ran,

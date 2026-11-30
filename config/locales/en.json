@@ -3750,6 +3750,7 @@
     "recapNotBuilt": "not built",
     "recapOpen": "open",
     "tabDonationEggs": "Media Easter eggs",
+    "tabMediaEggs": "Card Easter eggs",
     "tabMusicGraph": "Music graph",
     "graph": {
       "intro": "What the donation media radio knows about similar tracks, what it is about to play and why. The page never asks YouTube or Last.fm.",
@@ -3962,6 +3963,33 @@
       "deleteConfirm": "Delete this video's Easter egg entirely?",
       "saved": "Saved - open panels have already picked it up.",
       "badVideo": "That does not look like a YouTube link or video id."
+    },
+    "mediaEggs": {
+      "intro": "Easter eggs for movie and game cards: a card whose title holds the given words shows its own picture in place of the rating stars, on every channel.",
+      "addHeading": "Add an Easter egg",
+      "addIntro": "The words are looked for in the title and the original title, in any order, as whole words; case, punctuation and «ё» don't matter. When several eggs match, the one with more words wins.",
+      "match": "Words from the title",
+      "picture": "Own picture",
+      "pictureHint": "PNG, JPEG, WebP or GIF; a transparent background is kept. Square works best.",
+      "builtin": "Or a built-in icon",
+      "builtinNone": "— none —",
+      "builtinIcons": {
+        "spider": "Spider bun"
+      },
+      "note": "Note (shown only here)",
+      "save": "Add Easter egg",
+      "listHeading": "Easter eggs",
+      "empty": "No Easter eggs yet.",
+      "delete": "Delete",
+      "deleteConfirm": "Delete this Easter egg?",
+      "saved": "Easter egg added - cards show it within a minute.",
+      "deleted": "Easter egg deleted.",
+      "errors": {
+        "eggMatch": "At least one word from the title is needed.",
+        "eggNoIcon": "Upload a picture or pick a built-in icon.",
+        "eggImageType": "The picture can't be read: PNG, JPEG, WebP or GIF.",
+        "eggImageTooLarge": "The picture is too large."
+      }
     }
   },
   "unbanBureau": {

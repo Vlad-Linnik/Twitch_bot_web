@@ -188,7 +188,7 @@
           </div>
           <div class="flex flex-col items-start justify-center gap-1 h-24 sm:flex-row sm:items-center sm:justify-start sm:gap-3 sm:h-16 px-3 rounded-(--sec-radius-lg) bg-black/30 ring-1 ring-white/10 min-w-0">
             <dd class="flex items-center gap-1.5 shrink-0 h-10 sm:w-24">
-              <svg class="w-6 h-6 shrink-0 <%= item.viewerAverage !== null ? 'text-(--sec-accent-strong)' : 'text-stone-700' %>" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" data-viewer-star><path d="<%= starPath %>"/></svg>
+              <%- include('partials/rateIcon', { icon: item.rateIcon, cls: 'w-6 h-6 shrink-0 ' + (item.viewerAverage !== null ? 'text-(--sec-accent-strong)' : 'text-stone-700'), attrs: 'data-viewer-star' }) %>
               <span class="text-2xl font-extrabold tabular-nums <%= item.viewerAverage !== null ? 'text-white' : 'text-stone-600' %>" data-viewer-average><%= item.viewerAverage !== null ? item.viewerAverage.toFixed(1) : '—' %></span>
             </dd>
             <dt class="min-w-0 text-[11px] leading-tight text-stone-400"><%= st('ratingViewers') %><br />
@@ -205,7 +205,7 @@
               <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex flex-col items-start justify-center gap-1 h-24 sm:flex-row sm:items-center sm:justify-start sm:gap-3 sm:h-16 px-3 rounded-(--sec-radius-lg) bg-black/30 ring-1 ring-white/10 min-w-0 hover:ring-(--sec-accent)/60 focus-visible:outline-2 focus-visible:outline-(--sec-accent)"
                        title="<%= st(asStreamer ? 'yourRatingStreamer' : 'yourRating') %>">
                 <span class="flex items-center gap-1.5 shrink-0 h-10 sm:w-24">
-                  <svg class="w-6 h-6 shrink-0 <%= mine ? 'text-(--sec-accent)' : 'text-stone-500' %>" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" data-my-star><path d="<%= starPath %>"/></svg>
+                  <%- include('partials/rateIcon', { icon: item.rateIcon, cls: 'w-6 h-6 shrink-0 ' + (mine ? 'text-(--sec-accent)' : 'text-stone-500'), attrs: 'data-my-star' }) %>
                   <span class="text-2xl font-extrabold tabular-nums <%= mine ? 'text-white' : 'text-stone-600' %>" data-star-readout><%= mine || '—' %></span>
                 </span>
                 <span class="min-w-0 text-[11px] leading-tight text-stone-400"><%= st(asStreamer ? 'yourRatingStreamer' : 'yourRating') %><br /><span class="text-stone-500"><%= st(mine ? 'outOfTen' : 'rateOpen') %></span></span>
@@ -233,7 +233,7 @@
                             data-lit="<%= n <= mine ? '1' : '0' %>"
                             class="p-0.5 rounded text-stone-700 hover:text-(--sec-accent-strong) data-[lit=1]:text-(--sec-accent) transition-colors focus-visible:outline-2 focus-visible:outline-(--sec-accent)">
                       <%# 24 px on a phone: ten stars must fit a 375 px screen inside the panel (measured overflow at 28 px). %>
-                      <svg class="w-6 h-6 sm:w-8 sm:h-8" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="<%= starPath %>"/></svg>
+                      <%- include('partials/rateIcon', { icon: item.rateIcon, cls: 'w-6 h-6 sm:w-8 sm:h-8', attrs: '' }) %>
                     </button>
                   <% } %>
                 </div>

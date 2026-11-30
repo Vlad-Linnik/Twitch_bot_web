@@ -3626,3 +3626,12 @@ html.js [data-quiz-rest] {
 .media-wheel-num { -moz-appearance: textfield; appearance: textfield; }
 .media-wheel-num::-webkit-inner-spin-button,
 .media-wheel-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* An Easter egg's uploaded picture in place of a rating star (views/partials/rateIcon.ejs). It keeps
+   its own colours, so "not lit" is shown by dimming it: in the pickers by the button's data-lit, on
+   the score plates and the grid tile by the same grey text class an unlit star wears. */
+[data-lit="0"] > .rate-img,
+.rate-img.text-stone-500,
+.rate-img.text-stone-700 { filter: grayscale(1); opacity: .45; }
+[data-lit="0"]:hover > .rate-img { filter: none; opacity: .8; }
+.rate-img { transition: filter .15s, opacity .15s; }

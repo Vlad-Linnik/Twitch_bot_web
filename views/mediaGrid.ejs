@@ -200,6 +200,9 @@
         <% } %>
       </div>
       <p data-quick-note class="mt-1.5 px-1 w-0 min-w-full text-xs leading-snug text-stone-400" hidden></p>
+      <%# Easter-egg icons (lib/mediaEasterEggs.js): the panel serves every tile, so
+          media-quick-rate.js swaps these in when it opens over a tile whose data-rate-icon names one. %>
+      <template data-quick-icon="spider"><%- include('partials/rateIcon', { icon: 'spider', cls: 'w-6 h-6 sm:w-7 sm:h-7 pointer-events-none', attrs: '' }) %></template>
     </div>
   <% } %>
 </main>

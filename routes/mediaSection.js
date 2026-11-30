@@ -31,6 +31,8 @@
 const express = require("express");
 const { hasTranslation } = require("../config/i18n");
 const { infoIsStale, INFO_VERSION } = require("../lib/mediaInfo");
+const { rateIconOf } = require("../lib/mediaEasterEggs");
+const mediaEasterEggsRepo = require("../db/mediaEasterEggsRepo");
 const multer = require("multer");
 const mediaItemsRepo = require("../db/mediaItemsRepo");
 const mediaRatingsRepo = require("../db/mediaRatingsRepo");
@@ -288,7 +290,7 @@ function createMediaSectionRouter(cfg) {
     return { rows: filtered, genres: genresOf(rows) };
   }
 
-  function shapeCard(item, viewer = {}, myVotes = new Map(), rating = null) {
+  function shapeCard(item, viewer = {}, myVotes = new Map(), rating = null, eggs = []) {
     const poster = posterFor(item, viewer);
     const ratable = suggestions.isRatable(item);
     return {
@@ -307,6 +309,7 @@ function createMediaSectionRouter(cfg) {
       streamerRating: item.ratings?.streamer ?? null,
       viewerAverage: media.viewerAverage(item.ratings?.viewers),
       externalRating: externalRatingOf(item),
+      rateIcon: rateIconOf(eggs, item),
     extras: cfg.cardExtras ? cfg.cardExtras(item) : null,
       excerpt: item.review?.excerpt || null,
       commentCount: item.commentCount || 0,
@@ -402,14 +405,14 @@ function createMediaSectionRouter(cfg) {
         view.tab === "suggestions" ? suggestAccess(req) : Promise.resolve(null),
       ]);
       const { items, nextCursor } = cursorPaging.pageSorted(spec, rows, parsed.cursor, ITEMS_PER_PORTION);
-      const [myVotes, rating] = await Promise.all([myVotesFor(items, req), ratingFor(items, req)]);
+      const [myVotes, rating, eggs] = await Promise.all([myVotesFor(items, req), ratingFor(items, req), mediaEasterEggsRepo.getEggsCached()]);
       const viewer = viewerOf(req);
 
       res.render("mediaGrid", {
         channel,
         broadcaster,
         channelNav: buildChannelNav(channel, { permission, active: SECTION }),
-        cards: items.map((item) => shapeCard(item, viewer, myVotes, rating)),
+        cards: items.map((item) => shapeCard(item, viewer, myVotes, rating, eggs)),
         rateAsStreamer: rating.asStreamer,
         view,
         sorts: sortsFor(view.tab),
@@ -566,7 +569,8 @@ function createMediaSectionRouter(cfg) {
 
       const [myVotes, rating] = await Promise.all([myVotesFor(portion.items, req), ratingFor(portion.items, req)]);
       const viewer = viewerOf(req);
-      const cards = portion.items.map((item) => shapeCard(item, viewer, myVotes, rating));
+      const eggs = await mediaEasterEggsRepo.getEggsCached();
+      const cards = portion.items.map((item) => shapeCard(item, viewer, myVotes, rating, eggs));
       const csrf = req.user ? res.locals.csrfToken || "" : "";
       res.render("partials/mediaCards", { cards, channel, section: SECTION, csrf }, (err, html) => {
         if (err) return next(err);
@@ -1174,6 +1178,7 @@ function createMediaSectionRouter(cfg) {
           viewerAverage: media.viewerAverage(item.ratings?.viewers),
           viewerCount: item.ratings?.viewers?.count || 0,
           externalRating: externalRatingOf(item),
+          rateIcon: rateIconOf(await mediaEasterEggsRepo.getEggsCached(), item),
           info,
           extras: cfg.cardExtras ? cfg.cardExtras(decorated) : null,
           rejectedBy: rejecter ? rejecter.displayName || rejecter.login || null : null,
