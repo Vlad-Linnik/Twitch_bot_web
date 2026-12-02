@@ -23,6 +23,9 @@ const {
 const DONATION_ALERTS_URL = "wss://socket1.donationalerts.com:443";
 const DONATELLO_URL = "wss://donatello.to/";
 const DONATEPAY_RETRY_MS = 30 * 1000;
+// The client's own backoff tops out at 20s, so two minutes without a connect is several failed
+// retries, or a client that has stopped retrying - see connectDonatePay.
+const DONATEPAY_STALL_MS = 2 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15 * 1000;
 
 function safe(fn, label) {
@@ -147,10 +150,57 @@ async function donatePaySession({ token, origin }) {
   return { token: body.token, userId, socketHost };
 }
 
-function connectDonatePay(config, { onMedia, onStatus }) {
+// The client reconnects by itself, but it can also stop for good without saying so: once it is
+// reconnecting, its `disconnect` event is muted until a connect succeeds, so a server close that
+// forbids reconnecting (Centrifugo's 35xx codes, `reconnect: false`) arriving on a RETRY ends the
+// loop silently - the setup page keeps showing the first drop's reason and no donation arrives.
+// So every transport close is watched through `onTransportClose`, and the client is thrown away and
+// built again from the widget page (fresh token) when the server says not to come back, or when no
+// connect has succeeded `stallMs` after a drop, whatever the reason.
+function connectDonatePay(config, { onMedia, onStatus }, options = {}) {
+  const retryMs = options.retryMs || DONATEPAY_RETRY_MS;
+  const stallMs = options.stallMs || DONATEPAY_STALL_MS;
   let stopped = false;
   let retryTimer = null;
+  let stallTimer = null;
   let centrifuge = null;
+
+  function clearStall() {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = null;
+  }
+
+  function armStall() {
+    if (stallTimer || stopped) return;
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      restart(`not reconnected within ${Math.round(stallMs / 1000)}s`);
+    }, stallMs);
+    stallTimer.unref();
+  }
+
+  function dropClient() {
+    if (!centrifuge) return;
+    const old = centrifuge;
+    centrifuge = null;
+    old.removeAllListeners();
+    old.disconnect();
+  }
+
+  function scheduleStart() {
+    if (stopped || retryTimer) return;
+    retryTimer = setTimeout(start, retryMs);
+    retryTimer.unref();
+  }
+
+  function restart(why) {
+    if (stopped) return;
+    clearStall();
+    dropClient();
+    console.warn(`[donationMedia] DonatePay listener rebuilt: ${why}`);
+    onStatus({ connected: false, error: why });
+    scheduleStart();
+  }
 
   async function start() {
     retryTimer = null;
@@ -161,36 +211,59 @@ function connectDonatePay(config, { onMedia, onStatus }) {
     } catch (err) {
       if (stopped) return;
       onStatus({ connected: false, error: err.message });
-      retryTimer = setTimeout(start, DONATEPAY_RETRY_MS);
-      retryTimer.unref();
+      scheduleStart();
       return;
     }
     if (stopped) return;
 
-    centrifuge = new CentrifugeV2(session.socketHost, {
+    // Callbacks of a client already thrown away must not touch the current one's state.
+    const client = new CentrifugeV2(session.socketHost, {
       websocket: WebSocket,
       onRefresh: (ctx, cb) => {
         donatePaySession(config)
           .then((s) => cb({ status: 200, data: { token: s.token } }))
           .catch((err) => {
-            onStatus({ connected: false, error: err.message });
+            if (centrifuge === client) onStatus({ connected: false, error: err.message });
             cb({ status: 500 });
           });
       },
+      onTransportClose: ({ event, reason, reconnect }) => {
+        if (stopped || centrifuge !== client) return;
+        const code = event && event.code;
+        const text = `${reason || "connection closed"}${code ? ` (${code})` : ""}`;
+        if (reconnect === false) {
+          restart(`server refused reconnect: ${text}`);
+          return;
+        }
+        armStall();
+        // The close that ends a live connection is reported by the `disconnect` event with its
+        // own reason ("no ping" and the like); only the closes of failed retries, which that
+        // event never reports, are written here. `_reconnecting` is set by the client after the
+        // first close of a drop and cleared on the next successful connect (centrifuge 2.8.x, the
+        // last line of the v2 protocol - no new releases will move it).
+        if (client._reconnecting === true) onStatus({ connected: false, error: `retry failed: ${text}` });
+      },
     });
-    centrifuge.setToken(session.token);
-    centrifuge.on("connect", () => onStatus({ connected: true, error: null }));
-    centrifuge.on("disconnect", (ctx) => {
-      if (!stopped) onStatus({ connected: false, error: ctx && ctx.reason ? String(ctx.reason) : null });
+    centrifuge = client;
+    client.setToken(session.token);
+    client.on("connect", () => {
+      clearStall();
+      onStatus({ connected: true, error: null });
     });
-    centrifuge.subscribe(
+    client.on("disconnect", (ctx) => {
+      if (stopped || centrifuge !== client) return;
+      onStatus({ connected: false, error: ctx && ctx.reason ? String(ctx.reason) : null });
+      armStall();
+    });
+    client.subscribe(
       `notifications#${session.userId}`,
       safe((message) => {
         const parsed = parseDonatePayNotification(message);
         if (parsed) onMedia(parsed);
       }, "DonatePay")
     );
-    centrifuge.connect();
+    armStall(); // the first connect is held to the same limit
+    client.connect();
   }
 
   start();
@@ -199,10 +272,8 @@ function connectDonatePay(config, { onMedia, onStatus }) {
     stop() {
       stopped = true;
       if (retryTimer) clearTimeout(retryTimer);
-      if (centrifuge) {
-        centrifuge.removeAllListeners();
-        centrifuge.disconnect();
-      }
+      clearStall();
+      dropClient();
     },
   };
 }
