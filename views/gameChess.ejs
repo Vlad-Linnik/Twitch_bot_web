@@ -267,12 +267,19 @@
                 </button>
               <% }) %>
             </div>
-            <p class="text-xs uppercase tracking-wide text-neutral-500 mb-1"><%= t('games.chess.chatTitle') %></p>
-            <ol id="chess-chat-log" class="chess-chat-log" aria-live="polite" data-empty="<%= t('games.chess.chatEmpty') %>"></ol>
-            <form id="chess-chat-form" class="chess-chat-form" autocomplete="off">
-              <input type="text" id="chess-chat-input" maxlength="200" placeholder="<%= t('games.chess.chatPlaceholder') %>" aria-label="<%= t('games.chess.chatPlaceholder') %>" />
-              <button type="submit" title="<%= t('games.chess.chatSend') %>" aria-label="<%= t('games.chess.chatSend') %>">&#10148;</button>
-            </form>
+            <div class="chess-chat-head">
+              <p class="text-xs uppercase tracking-wide text-neutral-500"><%= t('games.chess.chatTitle') %></p>
+              <button type="button" id="chess-chat-toggle" class="chess-chat-toggle" aria-controls="chess-chat-body"
+                      data-hide="<%= t('games.chess.chatHide') %>" data-show="<%= t('games.chess.chatShow') %>"
+                      data-unread-tpl="<%= t('games.chess.chatShowUnreadTpl') %>"><%= t('games.chess.chatHide') %></button>
+            </div>
+            <div id="chess-chat-body">
+              <ol id="chess-chat-log" class="chess-chat-log" aria-live="polite" data-empty="<%= t('games.chess.chatEmpty') %>"></ol>
+              <form id="chess-chat-form" class="chess-chat-form" autocomplete="off">
+                <input type="text" id="chess-chat-input" maxlength="200" placeholder="<%= t('games.chess.chatPlaceholder') %>" aria-label="<%= t('games.chess.chatPlaceholder') %>" />
+                <button type="submit" title="<%= t('games.chess.chatSend') %>" aria-label="<%= t('games.chess.chatSend') %>">&#10148;</button>
+              </form>
+            </div>
             <p id="chess-social-error" hidden class="text-xs text-amber-300 mt-1" data-rate="<%= t('games.chess.chatRateLimited') %>"></p>
           </div>
 

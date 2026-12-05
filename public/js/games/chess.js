@@ -479,6 +479,33 @@
   const stickersEl = $("chess-stickers");
   const socialErrorEl = $("chess-social-error");
   let socialErrorTimer = null;
+  // Hiding the chat is the reader's own choice and outlives the game: kept in localStorage.
+  // Lines keep arriving while it is hidden; the toggle counts them instead of showing them.
+  const STORAGE_CHAT_HIDDEN = "chess.chatHidden.v1";
+  const chatBodyEl = $("chess-chat-body");
+  const chatToggleEl = $("chess-chat-toggle");
+  let chatHidden = readJson(STORAGE_CHAT_HIDDEN) === true;
+  let chatUnread = 0;
+
+  function renderChatToggle() {
+    chatBodyEl.hidden = chatHidden;
+    chatToggleEl.setAttribute("aria-expanded", String(!chatHidden));
+    chatToggleEl.classList.toggle("has-unread", chatHidden && chatUnread > 0);
+    chatToggleEl.textContent = !chatHidden
+      ? chatToggleEl.dataset.hide
+      : chatUnread > 0
+        ? fill(chatToggleEl.dataset.unreadTpl, { count: chatUnread })
+        : chatToggleEl.dataset.show;
+  }
+
+  chatToggleEl.addEventListener("click", () => {
+    chatHidden = !chatHidden;
+    if (!chatHidden) chatUnread = 0;
+    writeJson(STORAGE_CHAT_HIDDEN, chatHidden ? true : null);
+    renderChatToggle();
+    if (!chatHidden) chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  });
+  renderChatToggle();
 
   function renderSocial() {
     const online = mode === "online" || mode === "spectate";
@@ -509,6 +536,10 @@
     chatLogEl.appendChild(li);
     while (chatLogEl.children.length > CHAT_KEEP) chatLogEl.firstElementChild.remove();
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
+    if (chatHidden) {
+      chatUnread++;
+      renderChatToggle();
+    }
   }
 
   // Pops over the edge of the board next to the sender's bar: above the bottom one, below the top.
@@ -1268,6 +1299,8 @@
     mode = newMode;
     chatLogEl.textContent = "";
     chatInputEl.value = "";
+    chatUnread = 0;
+    renderChatToggle();
     $("chess-unrated-badge").hidden = true;
     premoves = [];
     arrows.clear();
@@ -1573,6 +1606,7 @@
     client.on("chatHistory", (msg) => {
       if ((mode !== "online" && mode !== "spectate") || !Array.isArray(msg.lines)) return;
       chatLogEl.textContent = "";
+      chatUnread = 0;
       msg.lines.forEach(addChatLine);
     });
     client.on("error", (msg) => {
