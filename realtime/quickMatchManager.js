@@ -1,5 +1,5 @@
 // Generic auto-matchmaking room manager for the new online-only 1v1 games
-// (Battleship, Pong, Connect Four) - createQuickMatchManager(config)
+// (Battleship, chess) - createQuickMatchManager(config)
 // returns { handleConnection(ws, user) }, the same shape realtime/
 // durakRoomManager.js exports, so realtime/socketServer.js's path registry
 // can treat every handler uniformly.
@@ -179,7 +179,7 @@ function createQuickMatchManager(config) {
   // engine state. engine.serializeForSpectator (when the engine defines one -
   // only battleshipEngine.js needs to, see its own comments) is what keeps
   // hidden information away from a spectator; engines
-  // with nothing to hide (pong, connect four) fall back to serializeForSeat,
+  // with nothing to hide fall back to serializeForSeat,
   // which for them is already seat-agnostic.
   function spectatorPayloadFor(room) {
     const serialize = engine.serializeForSpectator || ((s) => engine.serializeForSeat(s, 0));
@@ -324,7 +324,7 @@ function createQuickMatchManager(config) {
   //         already counted as accepted (the guest who just accepted the invite) }
   function createRoom(a, b, opts = {}) {
     // Randomized seat assignment - who queued first shouldn't determine who
-    // gets Connect Four's first move advantage.
+    // gets the first move.
     const [p0, p1] = Math.random() < 0.5 ? [a, b] : [b, a];
     const roomId = genRoomId();
     const room = {

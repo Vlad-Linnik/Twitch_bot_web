@@ -1,5 +1,5 @@
 <%# Shared visual spectator cluster for multiplayer game rooms (Durak,
-    Sunduchki, Battleship, Pong, Connect Four) - a pile of little "viewer"
+    Battleship, chess) - a pile of little "viewer"
     icons standing in for the numeric "N watching" text those pages already
     show elsewhere. Wired by public/js/games/spectatorCluster.js's
     window.initSpectatorCluster() - a game view just includes this partial
@@ -22,7 +22,7 @@
         spectator opening a `?watch=` link directly in a normal wide tab gets
         the exact same margin a player does - embedWatch is true in BOTH
         cases, so it can't tell them apart; only an actual CSS breakpoint can.
-        Both games that use this (Durak/Sunduchki) include this partial once,
+        The game that uses this (Durak) includes this partial once,
         right near their room header, so the inline variant sits near the top
         with no scrolling needed - the fixed variant doesn't care where in
         the DOM it lives, since it's viewport-positioned either way.
@@ -31,14 +31,14 @@
     the two variants exist on the page and update both from one call, so
     nothing here needs to know which is actually visible.
 
-    The picker lets Durak/Sunduchki's own spectators change which pile icon
+    The picker lets Durak's own spectators change which pile icon
     represents THEM (realtime/spectatorEmotes.js's closed id set) instead of
     the plain default viewer image - wired by
     public/js/games/spectatorEmotePicker.js's window.initSpectatorEmotePicker().
     Opt-in via the `withEmotePicker: true` local (only those two games' own
     includes pass it) rather than rendered unconditionally: an <img> loads its
     src regardless of the "hidden" attribute on an ancestor, so leaving this
-    markup in for Battleship/Pong/Connect Four would make every one of their
+    markup in for Battleship/chess would make every one of their
     pages eagerly fetch all 6 emote images (one of them ~650KB) for a picker
     those games never show. %>
 <% const spectatorEmoteList = [

@@ -6,8 +6,7 @@
 // browser global.
 //
 // The interface deliberately mirrors the tick-mode engine contract the
-// multiplayer games already use (realtime/quickMatchManager.js:57-64,
-// lib/pongEngine.js), so this codebase has ONE engine idiom:
+// multiplayer games already use (realtime/quickMatchManager.js), so this codebase has ONE engine idiom:
 //
 //   createState(rng)
 //   applyInput(state, "flap")

@@ -1260,8 +1260,7 @@
 
   // The server sends game.you.hand in dealt order (durakEngine.js never
   // reorders it) - sorting is purely a display concern, so it's done here on
-  // a copy rather than mutated in place, same reasoning as sunduchki-
-  // multiplayer.js's own hand sort. Mirrors durak.js's single-player
+  // a copy rather than mutated in place. Mirrors durak.js's single-player
   // sortHand() so both modes look identical between the two Durak variants.
   function sortedHand(game) {
     const mode = window.handSortMode ? window.handSortMode.get() : "suit";

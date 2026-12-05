@@ -1,4 +1,4 @@
-<%# Shared hand-sort toggle for card games (Durak, Sunduchki) - two buttons,
+<%# Shared hand-sort toggle for card games (Durak) - two buttons,
     "by suit" / "by rank", backed by one persisted-per-game preference
     (public/js/games/handSortMode.js reads the key/default off this wrapper's
     data attributes). Include this partial + that script on any card-game
@@ -7,7 +7,7 @@
     same underlying preference.
     Locals: handSortKey (default "durakHandSortMode"), handSortDefault
     ("suit" or "rank", default "suit" - pass "rank" for a game whose
-    pre-existing hardcoded sort was rank-then-suit, e.g. Sunduchki, so a
+    pre-existing hardcoded sort was rank-then-suit, so a
     first-time visitor's hand still looks exactly as it always has). %>
 <% const _hsKey = locals.handSortKey || 'durakHandSortMode'; %>
 <% const _hsDefault = locals.handSortDefault === 'rank' ? 'rank' : 'suit'; %>

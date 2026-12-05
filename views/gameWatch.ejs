@@ -14,7 +14,7 @@
     <a href="/games" class="text-sm text-purple-400 hover:text-purple-300 shrink-0">&larr; <%= t('games.watch.backToGames') %></a>
   </div>
 
-  <%# The embedded game page (Durak/Sunduchki) has its OWN spectator-cluster
+  <%# The embedded game page (Durak) has its OWN spectator-cluster
       instance too, but that one lives inside the iframe's own document, which
       has no left margin to float into - only THIS outer hub page does. So the
       panel actually shown to a hub visitor lives here, fed over postMessage
@@ -29,10 +29,7 @@
   <div id="watch-root"
        data-name-durak-multiplayer="<%= t('games.durak.name') %>"
        data-name-battleship="<%= t('games.battleship.name') %>"
-       data-name-pong="<%= t('games.pong.name') %>"
-       data-name-connect-four="<%= t('games.connectFour.name') %>"
        data-name-chess="<%= t('games.chess.name') %>"
-       data-name-sunduchki-multiplayer="<%= t('games.sunduchki.name') %>"
        data-match-vs-tpl="<%= t('games.watch.matchVsTpl') %>"
        data-spectator-count-tpl="<%= t('games.watch.spectatorCountTpl') %>"
        class="grid gap-4 lg:grid-cols-[1fr_20rem]">

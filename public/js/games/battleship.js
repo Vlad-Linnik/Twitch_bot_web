@@ -57,7 +57,7 @@
 
   // Set when embedded in the cross-game spectator hub's iframe
   // (public/js/games/watch-hub.js) to auto-watch one room; skips all the
-  // queue/lobby/ready-check/normal-spectator chrome (see connect-four.js).
+  // queue/lobby/ready-check/normal-spectator chrome (see chess.js).
   const embedRoom = root.dataset.watchRoom || null;
 
   const client = window.createQuickMatchClient(root.dataset.wsPath);

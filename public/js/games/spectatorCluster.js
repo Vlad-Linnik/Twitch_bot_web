@@ -1,16 +1,16 @@
 // Shared visual spectator cluster (views/partials/spectatorCluster.ejs) for
-// multiplayer game rooms - Durak, Sunduchki, Battleship, Pong, Connect Four.
+// multiplayer game rooms - Durak, Battleship, chess.
 // Renders up to MAX_ICONS "viewer" icons piled together (golden-angle spiral,
 // not a grid, so they read as a crowd) and shows/hides the whole widget as
 // the live spectator count changes.
 //
-// Durak/Sunduchki additionally let a spectator pick their own skin from
+// Durak additionally lets a spectator pick their own skin from
 // SPECTATOR_EMOTES (views/partials/spectatorCluster.ejs's picker buttons,
 // wired by public/js/games/spectatorEmotePicker.js) - realtime/spectatorEmotes.js
-// server-validates the id, and durakRoomManager.js/sunduchkiRoomManager.js's
+// server-validates the id, and durakRoomManager.js's
 // serializeRoomMeta sends the room's current spectators' picks as
 // room.spectatorEmotes, one entry per spectator. update() accepts either that
-// array (this codepath) or a bare count (Battleship/Pong/Connect Four's
+// array (this codepath) or a bare count (Battleship/chess's
 // quickMatchClient.js, which has no per-spectator skin - every icon just
 // stays the default viewer image).
 //
@@ -83,8 +83,8 @@
     let lastShown = -1;
 
     // Accepts either a plain spectator count (every icon stays the default
-    // viewer image - Battleship/Pong/Connect Four's usage) or an array of
-    // per-spectator emote ids (Durak/Sunduchki - room.spectatorEmotes), one
+    // viewer image - Battleship/chess's usage) or an array of
+    // per-spectator emote ids (Durak - room.spectatorEmotes), one
     // pile icon per entry showing that spectator's own chosen skin.
     return function update(countOrEmotes) {
       const emotes = Array.isArray(countOrEmotes) ? countOrEmotes : null;

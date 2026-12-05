@@ -43,12 +43,10 @@ const GAME_2048 = "2048";
 const GAME_MINESWEEPER = "minesweeper";
 const GAME_MATCH3 = "match-3";
 const GAME_CLOUD_CLIMBER = "cloud-climber";
-// Battleship/Pong/Connect Four are all rated (Elo, via
+// Battleship is rated (Elo, via
 // realtime/quickMatchManager.js + realtime/durakElo.js) - same
 // "bestScore field holds a live rating" convention as GAME_DURAK_ONLINE.
 const GAME_BATTLESHIP = "battleship";
-const GAME_PONG = "pong";
-const GAME_CONNECT_FOUR = "connect-four";
 // Online chess is rated the same way (realtime/quickMatchManager.js + lib/chessMatch.js); games
 // against the computer run in the browser and never reach the server.
 const GAME_CHESS = "chess";
@@ -59,10 +57,6 @@ const GAME_CHESS = "chess";
 // multiplayer game. New players start at a hidden 300 rating and don't get a
 // GameScores doc - so don't appear here - until their first game finishes.
 const GAME_DURAK_ONLINE = "durak-multiplayer";
-// Same "bestScore holds a live Elo rating" convention as GAME_DURAK_ONLINE -
-// realtime/sunduchkiRoomManager.js's finalizeGame computes and persists it
-// after every multiplayer game (durakElo.js's rating math, reused verbatim).
-const GAME_SUNDUCHKI_ONLINE = "sunduchki-multiplayer";
 // Sanity cap on submitted scores. The game itself can't validate a client-run
 // score, but a legitimate marathon run stays far below this - anything above is
 // a forged request, not a game.
@@ -148,7 +142,7 @@ router.get("/games/watch", requireLogin, (req, res) => {
   res.render("gameWatch");
 });
 
-// Present on battleship/pong/connect-four/durak when the page is loaded inside
+// Present on battleship/chess/durak when the page is loaded inside
 // the hub's iframe to spectate one specific room. A non-empty ?watch renders
 // the page in embed mode (board only, auto-watch, reports match-end to the hub).
 function watchRoomParam(req) {
@@ -209,32 +203,14 @@ router.get("/games/cloud-climber", async (req, res, next) => {
   }
 });
 
-// Battleship, Pong and Connect Four are online-only (auto-matchmaking via
+// Battleship is online-only (auto-matchmaking via
 // realtime/quickMatchManager.js) - there's no anonymous/vs-computer mode to
-// render, so unlike Durak these are requireLogin-gated at the route, same
+// render, so unlike Durak it is requireLogin-gated at the route, same
 // as Durak's own room-deep-link route.
 router.get("/games/battleship", requireLogin, async (req, res, next) => {
   try {
     const leaderboard = await buildLeaderboard(GAME_BATTLESHIP, req.user.userId);
     res.render("gameBattleship", { leaderboard, embedWatch: watchRoomParam(req) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get("/games/pong", requireLogin, async (req, res, next) => {
-  try {
-    const leaderboard = await buildLeaderboard(GAME_PONG, req.user.userId);
-    res.render("gamePong", { leaderboard, embedWatch: watchRoomParam(req) });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get("/games/connect-four", requireLogin, async (req, res, next) => {
-  try {
-    const leaderboard = await buildLeaderboard(GAME_CONNECT_FOUR, req.user.userId);
-    res.render("gameConnectFour", { leaderboard, embedWatch: watchRoomParam(req) });
   } catch (err) {
     next(err);
   }
@@ -282,24 +258,6 @@ router.get("/games/durak", (req, res, next) => renderDurak(req, res, next, null,
 // already seated in).
 router.get("/games/durak/room/:roomId", requireLogin, (req, res, next) =>
   renderDurak(req, res, next, req.params.roomId)
-);
-
-// /games/sunduchki is multiplayer-only (no vs-computer mode, unlike Durak) -
-// still open to logged-out visitors, who just see a login prompt in place of
-// the create/join lobby (see views/gameSunduchki.ejs).
-async function renderSunduchki(req, res, next, autoJoinRoomId, embedWatch) {
-  try {
-    const leaderboard = await buildLeaderboard(GAME_SUNDUCHKI_ONLINE, req.user ? req.user.userId : null);
-    res.render("gameSunduchki", { leaderboard, autoJoinRoomId, embedWatch: embedWatch || null });
-  } catch (err) {
-    next(err);
-  }
-}
-
-router.get("/games/sunduchki", (req, res, next) => renderSunduchki(req, res, next, null, watchRoomParam(req)));
-
-router.get("/games/sunduchki/room/:roomId", requireLogin, (req, res, next) =>
-  renderSunduchki(req, res, next, req.params.roomId)
 );
 
 function requireLoginJson(req, res, next) {

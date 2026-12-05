@@ -1,8 +1,8 @@
 // Wires the spectator emote picker buttons (views/partials/spectatorCluster.ejs's
 // #spectator-emote-picker / #spectator-emote-picker-inline) that sit under the
-// spectator cluster pile (spectatorCluster.js). Only Durak/Sunduchki's clients
-// (public/js/games/durak-multiplayer.js, sunduchki-multiplayer.js) call
-// initSpectatorEmotePicker - Battleship/Pong/Connect Four never do, so the
+// spectator cluster pile (spectatorCluster.js). Only Durak's client
+// (public/js/games/durak-multiplayer.js) calls
+// initSpectatorEmotePicker - Battleship/chess never do, so the
 // picker just stays hidden there, same opt-in convention as the cluster
 // itself being count-only for them.
 //

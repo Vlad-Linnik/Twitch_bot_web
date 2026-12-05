@@ -16,10 +16,7 @@
   const GAME_PATHS = {
     "durak-multiplayer": "/games/durak",
     battleship: "/games/battleship",
-    pong: "/games/pong",
-    "connect-four": "/games/connect-four",
     chess: "/games/chess",
-    "sunduchki-multiplayer": "/games/sunduchki",
   };
 
   const frameWrap = document.getElementById("watch-frame-wrap");
@@ -34,8 +31,8 @@
   // sees (the embedded game page's own copy has none - see spectatorCluster.ejs's
   // header comment) - fed entirely over postMessage from whichever match is
   // currently embedded, since this page has no live room connection of its
-  // own. Only Durak/Sunduchki's embedded pages actually send "spectatorEmoteState"
-  // (see their own postMessage call) - Battleship/Pong/Connect Four don't have
+  // own. Only Durak's embedded page actually sends "spectatorEmoteState"
+  // (see its own postMessage call) - Battleship/chess don't have
   // a per-spectator skin, so their spectator count there just never updates
   // this cluster (a pre-existing, lower-stakes gap, not something this change
   // fixes for those three).
@@ -53,8 +50,8 @@
   const spectatorCountTpl = root.dataset.spectatorCountTpl || "{{count}} watching";
 
   function toCamel(id) {
-    // "connect-four" -> "ConnectFour", to match the data-name-* dataset keys
-    // (data-name-connect-four becomes dataset.nameConnectFour).
+    // "durak-multiplayer" -> "DurakMultiplayer", to match the data-name-* dataset keys
+    // (data-name-durak-multiplayer becomes dataset.nameDurakMultiplayer).
     return id.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase());
   }
 
@@ -111,7 +108,7 @@
     frame.src = src;
     // Clear the previous match's viewers/picker state immediately - the new
     // iframe's first "spectatorEmoteState" postMessage will repopulate it
-    // (or never arrive at all for a non-Durak/Sunduchki game), so nothing
+    // (or never arrive at all for a non-Durak game), so nothing
     // should show a stale carry-over from whatever was watched before.
     spectatorCluster.update(0);
     spectatorEmotePicker.hide();

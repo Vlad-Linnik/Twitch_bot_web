@@ -73,11 +73,11 @@
   }
 
   // --- Sound ----------------------------------------------------------------------------------
-  const SOUND_MOVE = new Audio("/sounds/games/connect-four/drop.wav");
+  const SOUND_MOVE = new Audio("/sounds/games/chess/move.wav");
   SOUND_MOVE.volume = 0.35;
-  const SOUND_CAPTURE = new Audio("/sounds/games/connect-four/drop.wav");
+  const SOUND_CAPTURE = new Audio("/sounds/games/chess/move.wav");
   SOUND_CAPTURE.volume = 0.7;
-  const SOUND_END = new Audio("/sounds/games/connect-four/game-over.wav");
+  const SOUND_END = new Audio("/sounds/games/chess/game-over.wav");
   SOUND_END.volume = 0.5;
   function playSound(base) {
     try {

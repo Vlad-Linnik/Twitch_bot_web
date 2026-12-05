@@ -398,11 +398,9 @@ const VISITS_CHART_DAYS = 30;
 // catalog rather than copied - a second list of names drifts, and the missing entries showed as
 // raw keys ("match-3") next to translated ones. Only keys with no card of their own need a label
 // here: a multiplayer ranking is a mode within a game's page, not a separate card. Durak's says
-// which of its two modes it is, because vs-computer keeps its own key alongside; Sunduchki has
-// only the one mode, so its card's name is already the whole answer.
+// which of its two modes it is, because vs-computer keeps its own key alongside.
 const EXTRA_GAME_LABEL_KEYS = {
   "durak-multiplayer": "admin.gameDurakOnline",
-  "sunduchki-multiplayer": "games.sunduchki.name",
 };
 
 const CATALOG_NAME_KEYS = new Map(gamesCatalog.map((g) => [g.id, g.nameKey]));

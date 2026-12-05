@@ -11,8 +11,8 @@ const siteSettingsRepo = require("../db/siteSettingsRepo");
 const userPreferencesRepo = require("../db/userPreferencesRepo");
 const { resolveSeasonalTheme, normalizeDecorPref } = require("../lib/seasonalThemes");
 
-// Games draw on a canvas at full frame rate and several are steered by the pointer (Pong's
-// paddle, the Bureau's sniper scope): a cursor that is not a precise arrow, and a second canvas
+// Games draw on a canvas at full frame rate and several are steered by the pointer (the
+// Bureau's sniper scope): a cursor that is not a precise arrow, and a second canvas
 // redrawing over theirs, cost the player exactly what the game is about. Static decor stays.
 const QUIET_PATH = /^\/games\/|^\/[^/]+\/unban-bureau(?:\/|$)/;
 

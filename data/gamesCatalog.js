@@ -165,36 +165,6 @@ module.exports = [
       </svg>`,
   },
   {
-    id: "pong",
-    url: "/games/pong",
-    nameKey: "games.pong.name",
-    descKey: "games.pong.cardDescription",
-    preview: `
-      <svg width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
-        <line x1="75" y1="6" x2="75" y2="84" stroke="#404040" stroke-width="3" stroke-dasharray="6 6"/>
-        <rect x="16" y="30" width="7" height="26" rx="2" fill="#c084fc"/>
-        <rect x="127" y="40" width="7" height="26" rx="2" fill="#e5e5e5"/>
-        <circle cx="90" cy="45" r="5" fill="#38bdf8"/>
-      </svg>`,
-  },
-  {
-    id: "connect-four",
-    url: "/games/connect-four",
-    nameKey: "games.connectFour.name",
-    descKey: "games.connectFour.cardDescription",
-    preview: `
-      <svg width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
-        <rect x="20" y="10" width="110" height="70" rx="6" fill="#0c4a6e"/>
-        <circle cx="35" cy="60" r="10" fill="#c084fc"/>
-        <circle cx="57" cy="60" r="10" fill="#c084fc"/>
-        <circle cx="79" cy="60" r="10" fill="#c084fc"/>
-        <circle cx="101" cy="60" r="10" fill="#c084fc"/>
-        <circle cx="35" cy="38" r="10" fill="#171717"/>
-        <circle cx="101" cy="38" r="10" fill="#fbbf24"/>
-        <circle cx="79" cy="38" r="10" fill="#171717"/>
-      </svg>`,
-  },
-  {
     id: "chess",
     url: "/games/chess",
     nameKey: "games.chess.name",
@@ -217,26 +187,6 @@ module.exports = [
           <text x="77" y="42" fill="#171717" stroke="#e5e5e5">&#9819;&#65038;</text>
           <text x="97" y="82" fill="#fafafa" stroke="#171717">&#9818;&#65038;</text>
           <text x="37" y="22" fill="#171717" stroke="#e5e5e5">&#9820;&#65038;</text>
-        </g>
-      </svg>`,
-  },
-  {
-    id: "sunduchki",
-    url: "/games/sunduchki",
-    nameKey: "games.sunduchki.name",
-    descKey: "games.sunduchki.cardDescription",
-    preview: `
-      <svg width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
-        <rect x="18" y="42" width="46" height="34" rx="3" fill="#a16207" stroke="#171717" stroke-width="1"/>
-        <rect x="18" y="42" width="46" height="12" fill="#ca8a04"/>
-        <circle cx="41" cy="48" r="2.4" fill="#fde68a"/>
-        <rect x="86" y="30" width="46" height="46" rx="3" fill="#b45309" stroke="#171717" stroke-width="1"/>
-        <rect x="86" y="30" width="46" height="14" fill="#d97706"/>
-        <circle cx="109" cy="37" r="2.6" fill="#fde68a"/>
-        <g transform="translate(75,20) rotate(-10)">
-          <rect x="-13" y="-18" width="26" height="36" rx="3" fill="#fafafa" stroke="#171717" stroke-width="1"/>
-          <text x="-8" y="-4" font-size="11" font-family="sans-serif" fill="#dc2626">6</text>
-          <text x="-8" y="8" font-size="11" font-family="sans-serif" fill="#dc2626">♦</text>
         </g>
       </svg>`,
   },

@@ -1,4 +1,4 @@
-// Shared, persisted hand-sort preference for card games (Durak, Sunduchki).
+// Shared, persisted hand-sort preference for card games (Durak).
 // One value ("suit" | "rank") in localStorage per game, read by that game's
 // own sort comparator, driven by <button data-hand-sort-btn
 // data-sort-value="suit|rank"> controls (partials/handSortControl.ejs)
@@ -6,7 +6,7 @@
 // instance on the page" shape as gameVolume.js.
 //
 // The storage key AND default differ per game (Durak's pre-existing sort was
-// suit-grouped, trump-last; Sunduchki's was rank-then-suit) - each game's
+// suit-grouped, trump-last) - each game's
 // handSortControl include stamps data-hand-sort-key/-default on its wrapper,
 // read here once at load so flipping the toggle on one game never touches
 // the other's preference or silently changes its default look.

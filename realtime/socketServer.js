@@ -9,35 +9,23 @@
 
 const { WebSocketServer } = require("ws");
 const durakRoomManager = require("./durakRoomManager");
-const sunduchkiRoomManager = require("./sunduchkiRoomManager");
 const { createQuickMatchManager } = require("./quickMatchManager");
 const spectatorHubManager = require("./spectatorHubManager");
 const donationMediaManager = require("./donationMediaManager");
 const battleshipEngine = require("../lib/battleshipEngine");
-const pongEngine = require("../lib/pongEngine");
-const connectFourEngine = require("../lib/connectFourEngine");
 const chessMatch = require("../lib/chessMatch");
 
 const HEARTBEAT_MS = 30 * 1000;
 
-// path -> { handleConnection(ws, user) }. Every one of the 4 new online games
+// path -> { handleConnection(ws, user) }. Every online game
 // is rated (see the implementation plan) - a plain createQuickMatchManager
 // call per game, same factory, different engine/mode.
 function buildHandlers() {
   const handlers = new Map();
   handlers.set("/ws/durak-multiplayer", durakRoomManager);
-  handlers.set("/ws/sunduchki", sunduchkiRoomManager);
   handlers.set(
     "/ws/battleship",
     createQuickMatchManager({ game: "battleship", rated: true, mode: "turn-based", engine: battleshipEngine })
-  );
-  handlers.set(
-    "/ws/pong",
-    createQuickMatchManager({ game: "pong", rated: true, mode: "tick", engine: pongEngine, tickMs: 33 })
-  );
-  handlers.set(
-    "/ws/connect-four",
-    createQuickMatchManager({ game: "connect-four", rated: true, mode: "turn-based", engine: connectFourEngine })
   );
   // Chess runs on a real clock, so a dropped player keeps losing time while away; the grace
   // before a forfeit is longer than the other games' because a reconnect mid-think is normal.

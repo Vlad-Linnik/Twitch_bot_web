@@ -1,10 +1,10 @@
 // Shared WebSocket connection helper for the auto-matchmaking online games
-// (Battleship, Pong, Connect Four). Deliberately the ONE exception
+// (Battleship, chess). Deliberately the ONE exception
 // to this repo's "every on-site game owns its own independent client script"
 // convention (see durak-multiplayer.js's header comment) - these games
 // share near-identical connect/reconnect/queue/dispatch plumbing, and
 // duplicating it per game would just be drift risk. Rendering, input, and
-// animation stay 100% bespoke per game (battleship.js, pong.js, etc.) - this
+// animation stay 100% bespoke per game (battleship.js, chess.js) - this
 // file only ever touches the WebSocket itself.
 //
 // Reconnect-with-backoff is copied from durak-multiplayer.js's connect().
