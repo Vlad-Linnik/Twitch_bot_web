@@ -344,10 +344,29 @@ html.chess-fullscreen footer {
   background: rgb(20 85 30 / 0.45);
   pointer-events: none;
 }
+/* The selected piece can take what stands there: a red ring instead of the green one. */
 .chess-sq.is-target.has-piece::after {
   width: 100%;
   height: 100%;
-  background: radial-gradient(transparent 0%, transparent 76%, rgb(20 85 30 / 0.45) 77%);
+  background: radial-gradient(transparent 0%, transparent 72%, rgb(220 38 38 / 0.7) 73%);
+}
+/* On the player's move, every enemy piece that can be taken now: red corners on its square.
+   Drawn in ::after, over the last-move tint (::before), except where the selected piece's red
+   ring already uses ::after for the same square. */
+.chess-sq.is-capturable:not(.is-target)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(135deg, rgb(220 38 38 / 0.85) 0 13%, transparent 13%),
+    linear-gradient(225deg, rgb(220 38 38 / 0.85) 0 13%, transparent 13%),
+    linear-gradient(45deg, rgb(220 38 38 / 0.85) 0 13%, transparent 13%),
+    linear-gradient(315deg, rgb(220 38 38 / 0.85) 0 13%, transparent 13%);
+}
+/* Looking at an earlier move: the board is outlined so it does not pass for the live game. */
+.chess-board.is-reviewing {
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 0.85), 0 6px 24px rgb(0 0 0 / 0.45);
 }
 .chess-sq.is-hover {
   box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.6);
@@ -503,3 +522,140 @@ html.chess-fullscreen footer {
 }
 .chess-ctrl:hover:not(:disabled) { background: rgb(64 64 64); }
 .chess-ctrl:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* --- Looking back through the moves ----------------------------------------------------------- */
+.chess-moves .chess-move[data-ply] {
+  cursor: pointer;
+  border-radius: 0.25rem;
+}
+.chess-moves .chess-move[data-ply]:hover:not(.is-current) { background: rgb(64 64 64); }
+.chess-moves .chess-move[data-ply]:focus-visible {
+  outline: 2px solid rgb(168 85 247);
+  outline-offset: -2px;
+}
+.chess-live {
+  width: 100%;
+  justify-content: center;
+  margin: -0.25rem 0 0.75rem;
+  background: rgb(14 116 144 / 0.35);
+  color: rgb(186 230 253);
+}
+.chess-live:hover:not(:disabled) { background: rgb(14 116 144 / 0.55); }
+
+/* --- The end of the game ------------------------------------------------------------------------ */
+.chess-result-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.55);
+  border-radius: 0.375rem;
+  animation: chess-result-fade 0.25s ease-out;
+}
+.chess-result-overlay[hidden] { display: none; }
+.chess-result-overlay,
+.chess-result-side {
+  --result-accent: rgb(168 85 247);
+}
+:is(.chess-result-overlay, .chess-result-side)[data-outcome="win"] { --result-accent: rgb(250 204 21); }
+:is(.chess-result-overlay, .chess-result-side)[data-outcome="lose"] { --result-accent: rgb(244 63 94); }
+:is(.chess-result-overlay, .chess-result-side)[data-outcome="draw"] { --result-accent: rgb(148 163 184); }
+.chess-result-card {
+  position: relative;
+  width: min(100%, 22rem);
+  padding: 1.5rem 1.5rem 1rem;
+  border-radius: 1rem;
+  text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--result-accent) 16%, rgb(23 23 23)) 0%, rgb(18 18 18) 70%);
+  border: 2px solid var(--result-accent);
+  box-shadow: 0 0 48px -6px var(--result-accent), 0 24px 60px rgb(0 0 0 / 0.6);
+  animation: chess-result-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.chess-result-icon {
+  width: 4.5rem;
+  height: 4.5rem;
+  margin: 0 auto 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--result-accent);
+  background: color-mix(in srgb, var(--result-accent) 18%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--result-accent) 45%, transparent);
+}
+.chess-result-title {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--result-accent);
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--result-accent) 45%, transparent);
+}
+.chess-result-reason {
+  margin-top: 0.4rem;
+  font-size: 0.95rem;
+  color: rgb(212 212 212);
+}
+.chess-result-extra {
+  margin-top: 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255);
+}
+.chess-result-extra:empty,
+.chess-result-reason:empty { display: none; }
+.chess-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+.chess-result-btn {
+  padding: 0.6rem 1.1rem;
+  border-radius: 0.6rem;
+  font-weight: 600;
+  color: rgb(229 229 229);
+  background: rgb(38 38 38);
+  transition: background-color 0.15s, filter 0.15s;
+}
+.chess-result-btn:hover { background: rgb(64 64 64); }
+.chess-result-btn.is-primary {
+  color: rgb(23 23 23);
+  background: var(--result-accent);
+}
+.chess-result-btn.is-primary:hover { background: var(--result-accent); filter: brightness(1.12); }
+.chess-result-btn[hidden] { display: none; }
+.chess-result-view {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: rgb(163 163 163);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chess-result-view:hover { color: rgb(229 229 229); }
+/* The side panel's copy, in the same colour. */
+.chess-result-side[data-outcome] {
+  border-color: var(--result-accent);
+  background: color-mix(in srgb, var(--result-accent) 10%, rgb(23 23 23));
+}
+.chess-result-side[data-outcome] #chess-result-title { color: var(--result-accent); }
+.chess-result-side[data-outcome] #chess-result-extra { color: rgb(255 255 255); font-weight: 600; }
+@keyframes chess-result-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes chess-result-pop {
+  from { opacity: 0; transform: scale(0.8) translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chess-result-overlay,
+  .chess-result-card { animation: none; }
+}

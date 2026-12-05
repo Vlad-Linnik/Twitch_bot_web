@@ -721,7 +721,10 @@
       },
       "playAgain": "Play again",
       "leaderboardTitle": "Top 10 by online rating",
-      "leaderboardEmpty": "No ratings yet — be the first!"
+      "leaderboardEmpty": "No ratings yet — be the first!",
+      "viewBoard": "View the board",
+      "backToLive": "Back to the current position",
+      "movesHint": "Click a move to see the position after it; the ← → keys step through the moves"
     },
     "higherLower": {
       "name": "Higher or Lower",
@@ -2449,7 +2452,8 @@
       "comment": "Discussion",
       "media": "Movies & games",
       "donation_media": "Donation media",
-      "weather_widget": "Weather widget"
+      "weather_widget": "Weather widget",
+      "autoAnswer": "Auto answers"
     },
     "action": {
       "add": "Added",
@@ -3445,7 +3449,9 @@
       },
       "gameRun": {
         "approve": "Flagged run approved",
-        "resetScore": "Game score reset"
+        "resetScore": "Game score reset",
+        "recheck": "Anti-cheat queue rechecked",
+        "dismiss": "Run flag dismissed"
       },
       "settings-log": {
         "delete-all": "Settings change log wiped",
@@ -3472,6 +3478,47 @@
       },
       "musicGraph": {
         "features": "Music graph switches changed"
+      },
+      "ai": {
+        "config": {
+          "update": "AI reply settings changed"
+        },
+        "memory": {
+          "add": "Fact added to AI memory",
+          "edit": "Fact in AI memory edited",
+          "delete": "Fact deleted from AI memory",
+          "clear": "Channel AI memory cleared"
+        },
+        "userMemory": {
+          "add": "Viewer fact added to AI memory",
+          "edit": "Viewer fact edited",
+          "delete": "Viewer fact deleted",
+          "clearUser": "AI memory of a viewer cleared"
+        },
+        "filter": {
+          "approve": "AI filter entry approved",
+          "edit": "AI filter entry edited",
+          "delete": "AI filter entry deleted"
+        },
+        "ignored": {
+          "remove": "Viewer removed from AI ignore list"
+        },
+        "rapport": {
+          "set": "AI attitude to a viewer changed",
+          "forget": "AI attitude to a viewer reset"
+        }
+      },
+      "mediaEgg": {
+        "save": "Section Easter egg saved",
+        "delete": "Section Easter egg deleted"
+      },
+      "donationMediaEgg": {
+        "save": "Donation media Easter egg saved",
+        "delete": "Donation media Easter egg deleted"
+      },
+      "pageTheme": {
+        "save": "Viewer page skin saved",
+        "delete": "Viewer page skin deleted"
       }
     },
     "news": {

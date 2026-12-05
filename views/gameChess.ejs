@@ -34,6 +34,20 @@
               <div class="chess-promotion-pieces"></div>
             </div>
           </div>
+          <%# The end of the game, large over the board (public/js/games/chess.js's showResult). %>
+          <div id="chess-result-overlay" hidden class="chess-result-overlay" role="dialog" aria-labelledby="chess-overlay-title">
+            <div class="chess-result-card">
+              <div id="chess-overlay-icon" class="chess-result-icon" aria-hidden="true"></div>
+              <h2 id="chess-overlay-title" class="chess-result-title"></h2>
+              <p id="chess-overlay-reason" class="chess-result-reason"></p>
+              <p id="chess-overlay-extra" class="chess-result-extra"></p>
+              <div class="chess-result-actions">
+                <button type="button" id="chess-overlay-again" class="chess-result-btn is-primary"><%= t('games.chess.playAgain') %></button>
+                <button type="button" id="chess-overlay-menu" class="chess-result-btn"><%= t('games.chess.toMenu') %></button>
+              </div>
+              <button type="button" id="chess-overlay-view" class="chess-result-view"><%= t('games.chess.viewBoard') %></button>
+            </div>
+          </div>
         </div>
         <div class="chess-player" id="chess-player-bottom">
           <span class="chess-player-dot" aria-hidden="true"></span>
@@ -227,8 +241,8 @@
             </div>
           </div>
 
-          <div id="chess-result" hidden class="mb-3 rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-center">
-            <h2 id="chess-result-title" class="text-xl font-semibold text-neutral-100"></h2>
+          <div id="chess-result" hidden class="chess-result-side mb-3 rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-center">
+            <h2 id="chess-result-title" class="text-2xl font-bold text-neutral-100"></h2>
             <p id="chess-result-reason" class="text-sm text-neutral-400 mt-1"></p>
             <p id="chess-result-extra" class="text-sm text-purple-300 mt-1"></p>
             <div class="flex flex-wrap justify-center gap-2 mt-3">
@@ -240,7 +254,8 @@
           </div>
 
           <p class="text-xs uppercase tracking-wide text-neutral-500 mb-1"><%= t('games.chess.moves') %></p>
-          <ol id="chess-moves" class="chess-moves"></ol>
+          <ol id="chess-moves" class="chess-moves" title="<%= t('games.chess.movesHint') %>"></ol>
+          <button type="button" id="chess-live" hidden class="chess-ctrl chess-live"><span aria-hidden="true">⏭</span> <%= t('games.chess.backToLive') %></button>
 
           <div class="chess-controls">
             <button type="button" id="chess-takeback" class="chess-ctrl" hidden title="<%= t('games.chess.takeback') %>"><span aria-hidden="true">↶</span> <%= t('games.chess.takeback') %></button>

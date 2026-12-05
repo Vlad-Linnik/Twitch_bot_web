@@ -43,6 +43,7 @@
   const movesEl = $("chess-moves");
   const promotionEl = $("chess-promotion");
   const resultEl = $("chess-result");
+  const overlayEl = $("chess-result-overlay");
   const bars = { top: $("chess-player-top"), bottom: $("chess-player-bottom") };
   const btn = {
     takeback: $("chess-takeback"),
@@ -203,10 +204,60 @@
     }
   }
 
+  // --- Looking back -------------------------------------------------------------------------
+  // A click on a move in the list shows the position after it on this page's board only: the
+  // game, the clocks and the opponent stay where they are, and any click on the board (or the
+  // last move in the list) returns to the current position. null = the current position.
+  let viewPly = null;
+  let viewCache = null; // { key, pos } - the replayed position for viewPly
+
+  function reviewing() {
+    return viewPly !== null && viewPly < moves.length;
+  }
+
+  function shownPosition() {
+    if (!reviewing()) return pos;
+    const key = moves.slice(0, viewPly).join(" ");
+    if (viewCache && viewCache.key === key) return viewCache.pos;
+    const p = new Chess.Position();
+    for (let i = 0; i < viewPly; i++) {
+      const m = p.findUci(moves[i]);
+      if (!m) break;
+      p.makeMove(m);
+    }
+    viewCache = { key, pos: p };
+    return p;
+  }
+
+  function setView(ply) {
+    viewPly = ply === null || ply >= moves.length ? null : Math.max(0, ply);
+    if (viewPly !== null) {
+      selected = -1;
+      targets = [];
+      targetSqs = new Set();
+    }
+    renderBoard(false);
+    renderMoves();
+  }
+
   function lastMove() {
-    if (!moves.length) return null;
-    const u = moves[moves.length - 1];
+    const n = reviewing() ? viewPly : moves.length;
+    if (!n) return null;
+    const u = moves[n - 1];
     return { from: Chess.parseSquare(u.slice(0, 2)), to: Chess.parseSquare(u.slice(2, 4)) };
+  }
+
+  // Enemy pieces the side to move can take right now - the squares of the pieces themselves, so
+  // an en-passant capture marks the pawn that goes, not the empty square the taker lands on.
+  function captureSquares() {
+    const out = new Set();
+    for (const m of pos.legalMoves()) {
+      const flags = Chess.moveFlags(m);
+      if (!(flags & Chess.FLAG_CAPTURE)) continue;
+      const to = Chess.moveTo(m);
+      out.add(flags & Chess.FLAG_EP ? (Chess.moveFrom(m) & 0x70) | (to & 7) : to);
+    }
+    return out;
   }
 
   // Slides the piece that just moved in from where it came from. Percentages of the piece's own
@@ -254,13 +305,18 @@
 
   function renderBoard(animate) {
     const lm = lastMove();
-    const board = displayBoard();
-    const checkSq = pos.inCheck() ? pos.kings[pos.side] : -1;
+    const shown = shownPosition();
+    const live = shown === pos;
+    const board = live ? displayBoard() : shown.board;
+    const checkSq = shown.inCheck() ? shown.kings[shown.side] : -1;
     const preSquares = new Set();
-    for (const pm of premoves) {
-      preSquares.add(pm.from);
-      preSquares.add(pm.to);
+    if (live) {
+      for (const pm of premoves) {
+        preSquares.add(pm.from);
+        preSquares.add(pm.to);
+      }
     }
+    const captures = live && canMoveNow() ? captureSquares() : new Set();
     for (let sq = 0; sq < 128; sq++) {
       const el = squareEls[sq];
       if (!el) continue;
@@ -269,9 +325,10 @@
       const p = board[sq];
       el.classList.toggle("is-last", !!lm && (sq === lm.from || sq === lm.to));
       el.classList.toggle("is-premove", preSquares.has(sq));
-      el.classList.toggle("is-selected", sq === selected);
+      el.classList.toggle("is-selected", live && sq === selected);
       el.classList.toggle("is-check", sq === checkSq);
-      el.classList.toggle("is-target", targetSqs.has(sq));
+      el.classList.toggle("is-target", live && targetSqs.has(sq));
+      el.classList.toggle("is-capturable", captures.has(sq));
       el.classList.toggle("has-piece", !!p);
       if (!p) continue;
       const color = Chess.pieceColor(p) === Chess.WHITE ? "w" : "b";
@@ -281,13 +338,16 @@
       el.appendChild(span);
     }
     boardEl.classList.toggle("is-locked", !canMoveNow() && !canPremove());
+    boardEl.classList.toggle("is-reviewing", !live);
     // Not when a premove has put something else on that square: the slide would be of the wrong piece.
-    if (animate && lm && board[lm.to] === pos.board[lm.to]) animateArrival(lm.from, lm.to);
+    if (animate && live && lm && board[lm.to] === pos.board[lm.to]) animateArrival(lm.from, lm.to);
     renderArrows();
   }
 
   function renderMoves() {
     movesEl.textContent = "";
+    const current = (reviewing() ? viewPly : sans.length) - 1;
+    let currentEl = null;
     for (let i = 0; i < sans.length; i += 2) {
       const li = document.createElement("li");
       const no = document.createElement("span");
@@ -296,14 +356,43 @@
       li.appendChild(no);
       for (let j = i; j < i + 2; j++) {
         const s = document.createElement("span");
-        s.className = "chess-move" + (j === sans.length - 1 ? " is-current" : "");
+        s.className = "chess-move" + (j === current ? " is-current" : "");
         s.textContent = sans[j] || "";
+        if (sans[j]) {
+          s.dataset.ply = String(j + 1);
+          s.tabIndex = 0;
+          s.setAttribute("role", "button");
+        }
+        if (j === current) currentEl = s;
         li.appendChild(s);
       }
       movesEl.appendChild(li);
     }
-    movesEl.scrollTop = movesEl.scrollHeight;
+    // Scrolls the list only, never the page (scrollIntoView would move the page as well).
+    if (!reviewing() || !currentEl) movesEl.scrollTop = movesEl.scrollHeight;
+    else {
+      const r = currentEl.getBoundingClientRect();
+      const box = movesEl.getBoundingClientRect();
+      if (r.top < box.top) movesEl.scrollTop -= box.top - r.top;
+      else if (r.bottom > box.bottom) movesEl.scrollTop += r.bottom - box.bottom;
+    }
+    $("chess-live").hidden = !reviewing();
   }
+
+  movesEl.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-ply]");
+    if (!el) return;
+    overlayEl.hidden = true;
+    setView(Number(el.dataset.ply));
+  });
+  movesEl.addEventListener("keydown", (e) => {
+    const el = e.target.closest("[data-ply]");
+    if (!el || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    overlayEl.hidden = true;
+    setView(Number(el.dataset.ply));
+  });
+  $("chess-live").addEventListener("click", () => setView(null));
 
   // Captured pieces per side and the material balance, read off the board itself.
   function renderPlayers() {
@@ -716,6 +805,7 @@
       return;
     }
     if (e.button !== 0 || !promotionEl.hidden) return;
+    if (reviewing()) setView(null);
     clearAnnotations();
     if (sq < 0 || (!canMoveNow() && !canPremove())) return;
     e.preventDefault();
@@ -794,7 +884,20 @@
     if (e.key === "Escape") {
       clearPremoves();
       clearAnnotations();
+      return;
     }
+    // Left / right step through the moves on this page's board, Home / End jump to either end.
+    if (!mode || !moves.length || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const at = reviewing() ? viewPly : moves.length;
+    let to = null;
+    if (e.key === "ArrowLeft") to = at - 1;
+    else if (e.key === "ArrowRight") to = at + 1;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = moves.length;
+    else return;
+    e.preventDefault();
+    setView(Math.max(0, to));
   });
 
   function tryMove(from, to, animate) {
@@ -854,6 +957,7 @@
   }
 
   function playerMove(m, animate) {
+    viewPly = null;
     selected = -1;
     targets = [];
     targetSqs = new Set();
@@ -982,7 +1086,8 @@
         extra = fill(i18n.newBestLevelTpl, { level });
       }
     }
-    showResult(winner == null ? i18n.draw : winner === myColor ? i18n.youWin : i18n.youLose, i18n.reason[reason] || "", extra);
+    const outcome = winner == null ? "draw" : winner === myColor ? "win" : "lose";
+    showResult(outcome, i18n[outcome === "draw" ? "draw" : outcome === "win" ? "youWin" : "youLose"], i18n.reason[reason] || "", extra);
   }
 
   function canTakeBack() {
@@ -1019,6 +1124,7 @@
     pos = p;
     sans = s;
     moves = moves.slice(0, s.length);
+    viewPly = null;
     selected = -1;
     targets = [];
     targetSqs = new Set();
@@ -1048,7 +1154,7 @@
     avatars = { [myColor]: myAvatar, [opp]: "" };
     ratings = { w: undefined, b: undefined };
     clockSnap = null;
-    resultEl.hidden = true;
+    hideResult();
     promotionEl.hidden = true;
     $("chess-opponent-banner").hidden = true;
     buildSquares();
@@ -1104,7 +1210,7 @@
     gameOver = false;
     moves = [];
     rebuildFromMoves();
-    resultEl.hidden = true;
+    hideResult();
     promotionEl.hidden = true;
     $("chess-opponent-banner").hidden = true;
     buildSquares();
@@ -1249,7 +1355,7 @@
     names = { w: "", b: "" };
     avatars = { w: "", b: "" };
     ratings = { w: undefined, b: undefined };
-    resultEl.hidden = true;
+    hideResult();
     promotionEl.hidden = true;
     $("chess-opponent-banner").hidden = true;
     $("chess-sandbox-reset").hidden = true;
@@ -1270,19 +1376,42 @@
     premoves = [];
     const reason = msg.reason || (serverState && serverState.result && serverState.result.reason) || "";
     let title;
-    if (msg.result === "aborted") title = i18n.aborted;
-    else if (msg.result === "draw") title = i18n.draw;
-    else title = msg.winnerSeat === mySeat ? i18n.youWin : i18n.youLose;
+    let outcome;
+    if (msg.result === "aborted") [title, outcome] = [i18n.aborted, "neutral"];
+    else if (msg.result === "draw") [title, outcome] = [i18n.draw, "draw"];
+    // A spectator has no side: the result is said by colour (seat 0 plays white).
+    else if (mode === "spectate") [title, outcome] = [msg.winnerSeat === 0 ? i18n.whiteWins : i18n.blackWins, "neutral"];
+    else if (msg.winnerSeat === mySeat) [title, outcome] = [i18n.youWin, "win"];
+    else [title, outcome] = [i18n.youLose, "lose"];
     const extra = typeof msg.ratingDelta === "number" ? fill(i18n.ratingTpl, { delta: (msg.ratingDelta >= 0 ? "+" : "") + msg.ratingDelta }) : "";
-    showResult(title, reasonText(reason), extra);
+    showResult(outcome, title, reasonText(reason), extra);
   }
 
-  function showResult(title, reason, extra) {
+  // The result is said twice: large over the board when the game ends (closable, to look at the
+  // final position), and in the side panel, where it stays until the next game.
+  const RESULT_ICON = { win: "🏆", lose: "✕", draw: "½", neutral: "♟" };
+
+  function hideResult() {
+    resultEl.hidden = true;
+    overlayEl.hidden = true;
+  }
+
+  function showResult(outcome, title, reason, extra) {
     playSound(SOUND_END);
-    $("chess-result-title").textContent = title;
-    $("chess-result-reason").textContent = reason;
-    $("chess-result-extra").textContent = extra || "";
+    viewPly = null; // the game is over: the board shows how it ended
+    for (const [prefix, root] of [
+      ["chess-result", resultEl],
+      ["chess-overlay", overlayEl],
+    ]) {
+      root.dataset.outcome = outcome;
+      $(prefix + "-title").textContent = title;
+      $(prefix + "-reason").textContent = reason;
+      $(prefix + "-extra").textContent = extra || "";
+    }
+    $("chess-overlay-icon").textContent = RESULT_ICON[outcome] || RESULT_ICON.neutral;
+    $("chess-overlay-again").hidden = mode === "spectate";
     resultEl.hidden = false;
+    overlayEl.hidden = false;
     setStatus("", false);
     render(false);
     renderClocks();
@@ -1430,6 +1559,11 @@
     } else backToSetup();
   });
   btn.toMenu.addEventListener("click", backToSetup);
+  $("chess-overlay-again").addEventListener("click", () => btn.playAgain.click());
+  $("chess-overlay-menu").addEventListener("click", backToSetup);
+  $("chess-overlay-view").addEventListener("click", () => {
+    overlayEl.hidden = true;
+  });
 
   for (const b of document.querySelectorAll("#chess-levels [data-level]")) {
     b.addEventListener("click", () => {
