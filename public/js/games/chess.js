@@ -466,7 +466,70 @@
     setStatus(text, check);
   }
 
+  // --- Stickers and chat (online) ----------------------------------------------------------------
+  // The server checks the sticker id against its own set and cleans the chat text; this side
+  // still draws a chat line with textContent only - it is the other player's text.
+  const STICKER_FILES = { subprise: "subprise.png", bloodtrail: "bloodtrail.png", jokerge: "jokerge.png", latege: "latege.webp" };
+  const STICKER_POP_MS = 1400; // the durak-sticker-pop animation's length (public/css/input.css)
+  const CHAT_KEEP = 100;
+  const socialEl = $("chess-social");
+  const chatLogEl = $("chess-chat-log");
+  const chatFormEl = $("chess-chat-form");
+  const chatInputEl = $("chess-chat-input");
+  const stickersEl = $("chess-stickers");
+  const socialErrorEl = $("chess-social-error");
+  let socialErrorTimer = null;
+
+  function renderSocial() {
+    const online = mode === "online" || mode === "spectate";
+    socialEl.hidden = !online;
+    // The room is gone once the game is over, and a spectator only reads.
+    const canSend = mode === "online" && !gameOver;
+    stickersEl.hidden = !canSend;
+    chatFormEl.hidden = !canSend;
+  }
+
+  function showSocialError(text) {
+    socialErrorEl.textContent = text;
+    socialErrorEl.hidden = false;
+    clearTimeout(socialErrorTimer);
+    socialErrorTimer = setTimeout(() => (socialErrorEl.hidden = true), 3000);
+  }
+
+  function addChatLine(line) {
+    if (!line || typeof line.text !== "string") return;
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "chess-chat-name " + (line.seat === 0 ? "is-w" : "is-b");
+    name.textContent = String(line.name || "") + ":";
+    const text = document.createElement("span");
+    text.className = "chess-chat-text";
+    text.textContent = line.text;
+    li.append(name, text);
+    chatLogEl.appendChild(li);
+    while (chatLogEl.children.length > CHAT_KEEP) chatLogEl.firstElementChild.remove();
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
+
+  // Pops over the edge of the board next to the sender's bar: above the bottom one, below the top.
+  function showSticker(seat, stickerId) {
+    const file = STICKER_FILES[stickerId];
+    if (!file) return;
+    const color = seat === 0 ? "w" : "b";
+    const bar = bars.bottom.dataset.color === color ? bars.bottom : bars.top;
+    const col = boardEl.closest(".chess-board-col");
+    const img = document.createElement("img");
+    img.src = "/images/games/durak/stickers/" + file;
+    img.alt = "";
+    img.className = "chess-sticker-pop durak-sticker-pop";
+    img.style.left = bar.offsetLeft + 12 + "px";
+    img.style.top = bar === bars.bottom ? bar.offsetTop - 62 + "px" : bar.offsetTop + bar.offsetHeight + 6 + "px";
+    col.appendChild(img);
+    setTimeout(() => img.remove(), STICKER_POP_MS);
+  }
+
   function renderControls() {
+    renderSocial();
     const playing = !gameOver;
     btn.takeback.hidden = mode !== "computer" || !playing;
     btn.takeback.disabled = !canTakeBack();
@@ -1203,6 +1266,8 @@
 
   function enterGame(newMode) {
     mode = newMode;
+    chatLogEl.textContent = "";
+    chatInputEl.value = "";
     $("chess-unrated-badge").hidden = true;
     premoves = [];
     arrows.clear();
@@ -1497,6 +1562,35 @@
         syncFromServer(serverState, false);
       }
       if (e) console.warn("[chess] server:", e);
+    });
+
+    client.on("sticker", (msg) => {
+      if (mode === "online" || mode === "spectate") showSticker(msg.seat, msg.stickerId);
+    });
+    client.on("chat", (msg) => {
+      if (mode === "online" || mode === "spectate") addChatLine(msg);
+    });
+    client.on("chatHistory", (msg) => {
+      if ((mode !== "online" && mode !== "spectate") || !Array.isArray(msg.lines)) return;
+      chatLogEl.textContent = "";
+      msg.lines.forEach(addChatLine);
+    });
+    client.on("error", (msg) => {
+      const e = msg && msg.error;
+      if (e === "chat-rate-limited" || e === "sticker-rate-limited") showSocialError(socialErrorEl.dataset.rate);
+    });
+    for (const b of stickersEl.querySelectorAll("[data-sticker-id]")) {
+      b.addEventListener("click", () => {
+        if (mode === "online" && !gameOver) client.send("sticker", { stickerId: b.dataset.stickerId });
+        b.blur();
+      });
+    }
+    chatFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = chatInputEl.value.trim();
+      if (!text || mode !== "online" || gameOver) return;
+      client.send("chat", { text });
+      chatInputEl.value = "";
     });
 
     client.on("opponentDisconnected", () => {

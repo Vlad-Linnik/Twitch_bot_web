@@ -28,6 +28,7 @@ const crypto = require("crypto");
 const gameScoresRepo = require("../db/gameScoresRepo");
 const gameSessionStatsRepo = require("../db/gameSessionStatsRepo");
 const profileCacheRepo = require("../db/profileCacheRepo");
+const { cleanChatText } = require("../lib/gameChat");
 const durakElo = require("./durakElo");
 const liveMatchRegistry = require("./liveMatchRegistry");
 const { createSimpleLimiter } = require("../middleware/rateLimiters");
@@ -57,6 +58,10 @@ function sendError(ws, error) {
 
 // config: { game, rated, mode: "turn-based"|"tick", engine, tickMs?, disconnectGraceMs?, playerInfo? }
 //
+// stickers: [ids] - the sticker reactions a seated player may send ("sticker"), popped on every
+// screen in the room; the page owns the pictures, the server only the closed set of ids.
+// chat: true - a text chat between the two players, shown to spectators as well ("chat"),
+// cleaned by lib/gameChat.js; the room keeps the last CHAT_HISTORY lines for whoever arrives late.
 // invites: true lets a player create a private link instead of queueing (createInvite /
 // cancelInvite, and peekInvite / joinInvite for whoever opens it), rated or not as the host chose
 // - see "Invites" below. playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
@@ -73,6 +78,13 @@ function createQuickMatchManager(config) {
   const { game, rated, mode, engine } = config;
   const playerInfo = !!config.playerInfo;
   const invitesEnabled = !!config.invites;
+  const stickerIds = new Set(config.stickers || []);
+  const chatEnabled = !!config.chat;
+  const CHAT_HISTORY = 50;
+  // Bursts, not a conversation's pace: a reaction or a line now and then goes through, a script
+  // flooding the opponent's screen does not.
+  const stickerLimiter = createSimpleLimiter({ windowMs: 8 * 1000, max: 4 });
+  const chatLimiter = createSimpleLimiter({ windowMs: 10 * 1000, max: 5 });
   const tickMs = config.tickMs || 33;
   const disconnectGraceMs = config.disconnectGraceMs != null ? config.disconnectGraceMs : mode === "tick" ? 10 * 1000 : 20 * 1000;
 
@@ -216,6 +228,7 @@ function createQuickMatchManager(config) {
       Object.assign({ type: mode === "tick" ? "tick" : "state", deadline: deadlinePayload(room) }, spectatorPayloadFor(room))
     );
     if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
+    sendChatHistory(ws, room);
     broadcastLobby();
   }
 
@@ -631,6 +644,47 @@ function createQuickMatchManager(config) {
     safeSend(ws, invitePayload(inv));
   }
 
+  // --- Stickers and chat --------------------------------------------------------------------
+  // Only a seated player of a game in progress may send either; both go to the two players and
+  // every spectator. A room's chat ends with the room.
+  function broadcastToRoom(room, payload) {
+    for (const p of room.players) safeSend(p.ws, payload);
+    for (const ws of room.spectators.keys()) safeSend(ws, payload);
+  }
+
+  function seatedPlayerOf(ws, meta) {
+    const room = meta.roomId ? rooms.get(meta.roomId) : null;
+    if (!room || room.status !== "playing") return null;
+    const player = findSelf(room, meta);
+    return player ? { room, player } : null;
+  }
+
+  function handleSticker(ws, meta, stickerId) {
+    if (typeof stickerId !== "string" || !stickerIds.has(stickerId)) return sendError(ws, "bad-request");
+    const seated = seatedPlayerOf(ws, meta);
+    if (!seated) return sendError(ws, "not-playing");
+    if (!stickerLimiter(meta.userId)) return sendError(ws, "sticker-rate-limited");
+    broadcastToRoom(seated.room, { type: "sticker", seat: seated.player.seat, stickerId });
+  }
+
+  function handleChat(ws, meta, text) {
+    const clean = cleanChatText(text);
+    if (!clean) return sendError(ws, "bad-request");
+    const seated = seatedPlayerOf(ws, meta);
+    if (!seated) return sendError(ws, "not-playing");
+    if (!chatLimiter(meta.userId)) return sendError(ws, "chat-rate-limited");
+    const { room, player } = seated;
+    const line = { seat: player.seat, name: player.meta.displayName, text: clean, at: Date.now() };
+    room.chat = room.chat || [];
+    room.chat.push(line);
+    if (room.chat.length > CHAT_HISTORY) room.chat.splice(0, room.chat.length - CHAT_HISTORY);
+    broadcastToRoom(room, Object.assign({ type: "chat" }, line));
+  }
+
+  function sendChatHistory(ws, room) {
+    if (chatEnabled && room.chat && room.chat.length) safeSend(ws, { type: "chatHistory", lines: room.chat });
+  }
+
   function findSelf(room, meta) {
     return room.players.find((p) => p.userId === meta.userId);
   }
@@ -757,6 +811,10 @@ function createQuickMatchManager(config) {
         return handleWatchRoom(ws, meta, msg.roomId);
       case "leaveWatch":
         return handleLeaveWatch(ws, meta);
+      case "sticker":
+        return stickerIds.size ? handleSticker(ws, meta, msg.stickerId) : undefined;
+      case "chat":
+        return chatEnabled ? handleChat(ws, meta, msg.text) : undefined;
       case "createInvite":
         return invitesEnabled ? handleCreateInvite(ws, meta, msg) : undefined;
       case "cancelInvite":
@@ -862,6 +920,7 @@ function createQuickMatchManager(config) {
           spectatorCount: room.spectators.size,
         });
         if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
+        sendChatHistory(ws, room);
         broadcastLobby();
         return;
       }

@@ -31,7 +31,18 @@ function buildHandlers() {
   // before a forfeit is longer than the other games' because a reconnect mid-think is normal.
   handlers.set(
     "/ws/chess",
-    createQuickMatchManager({ game: "chess", rated: true, mode: "turn-based", engine: chessMatch, disconnectGraceMs: 60 * 1000, playerInfo: true, invites: true })
+    createQuickMatchManager({
+      game: "chess",
+      rated: true,
+      mode: "turn-based",
+      engine: chessMatch,
+      disconnectGraceMs: 60 * 1000,
+      playerInfo: true,
+      invites: true,
+      // The same reactions as online Durak (public/images/games/durak/stickers/).
+      stickers: ["subprise", "bloodtrail", "jokerge", "latege"],
+      chat: true,
+    })
   );
   // The cross-game spectator hub feed (directory only, no game state) backing
   // the /games/watch page - see realtime/spectatorHubManager.js. Every quick-

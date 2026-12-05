@@ -138,6 +138,88 @@
   visibility: hidden;
 }
 
+/* --- Stickers and chat (online) -------------------------------------------------------------- */
+.chess-board-col {
+  position: relative;
+}
+.chess-sticker-pop {
+  position: absolute;
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 20;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.5));
+}
+.chess-social {
+  margin-bottom: 0.75rem;
+}
+.chess-stickers {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+.chess-stickers button {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: rgb(38 38 38);
+  transition: background-color 0.15s, transform 0.1s;
+}
+.chess-stickers button:hover { background: rgb(64 64 64); }
+.chess-stickers button:active { transform: scale(0.92); }
+.chess-stickers img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.chess-chat-log {
+  height: 8.5rem;
+  overflow-y: auto;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid rgb(38 38 38);
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: rgb(23 23 23);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chess-chat-log:empty::before {
+  content: attr(data-empty);
+  color: rgb(115 115 115);
+}
+.chess-chat-log li + li { margin-top: 0.2rem; }
+.chess-chat-name {
+  font-weight: 600;
+  margin-right: 0.35rem;
+}
+.chess-chat-name.is-w { color: rgb(229 229 229); }
+.chess-chat-name.is-b { color: rgb(192 132 252); }
+.chess-chat-text { color: rgb(212 212 212); }
+.chess-chat-form {
+  display: flex;
+  border: 1px solid rgb(38 38 38);
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: rgb(10 10 10);
+  overflow: hidden;
+}
+.chess-chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  background: transparent;
+  color: rgb(229 229 229);
+  font-size: 0.85rem;
+  outline: none;
+}
+.chess-chat-form button {
+  padding: 0 0.8rem;
+  color: rgb(192 132 252);
+}
+.chess-chat-form button:hover { color: rgb(216 180 254); }
+
 /* --- Layout ---------------------------------------------------------------------------------- */
 /* While a game is on, the page is the game: the title and the leaderboard step aside, the page
    widens, and public/js/games/chess.js's fitBoard() sizes the board so that it and both player
