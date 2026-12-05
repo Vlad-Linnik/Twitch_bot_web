@@ -245,7 +245,10 @@ router.get("/games/connect-four", requireLogin, async (req, res, next) => {
 router.get("/games/chess", async (req, res, next) => {
   try {
     const leaderboard = await buildLeaderboard(GAME_CHESS, req.user ? req.user.userId : null);
-    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req) });
+    // ?invite=<code> opens the page on someone's invite link (realtime/quickMatchManager.js's
+    // "Invites"); the page asks the server who sent it once its socket is up.
+    const invite = typeof req.query.invite === "string" && /^[\w-]{6,16}$/.test(req.query.invite) ? req.query.invite : null;
+    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req), inviteCode: invite });
   } catch (err) {
     next(err);
   }

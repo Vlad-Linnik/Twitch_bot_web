@@ -40,6 +40,22 @@
 .chess-color-swatch-r { background: linear-gradient(90deg, #f5f5f5 50%, #171717 50%); }
 
 /* --- Layout ---------------------------------------------------------------------------------- */
+/* While a game is on, the page is the game: the title and the leaderboard step aside, the page
+   widens, and public/js/games/chess.js's fitBoard() sizes the board so that it and both player
+   bars fit the window at any size or zoom - on a wide screen nothing scrolls at all
+   (html.chess-fullscreen), on a narrow one the moves and controls sit under the board. */
+main.chess-main.is-playing {
+  max-width: 100rem;
+  padding-top: 4rem;
+  padding-bottom: 0.5rem;
+}
+html.chess-fullscreen,
+html.chess-fullscreen body {
+  overflow: hidden;
+}
+html.chess-fullscreen footer {
+  display: none;
+}
 .chess-game {
   display: grid;
   gap: 1rem;
@@ -47,13 +63,24 @@
 }
 @media (min-width: 900px) {
   .chess-game {
-    grid-template-columns: minmax(0, 600px) minmax(220px, 1fr);
+    grid-template-columns: auto minmax(240px, 22rem);
+    justify-content: center;
     align-items: start;
+  }
+  .chess-side {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding-top: 2.5rem;
+  }
+  .chess-side .chess-moves {
+    flex: 1 1 auto;
+    max-height: none;
+    min-height: 4rem;
   }
 }
 .chess-board-col {
   width: 100%;
-  max-width: 600px;
   margin: 0 auto;
 }
 .chess-side {
@@ -84,6 +111,13 @@
   object-fit: cover;
   flex-shrink: 0;
   background: rgb(38 38 38);
+}
+.chess-invite-avatar {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 .chess-player-rating {
   color: rgb(163 163 163);

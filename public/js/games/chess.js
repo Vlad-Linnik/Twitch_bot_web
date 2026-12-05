@@ -125,7 +125,47 @@
 
   function showScreen(name) {
     for (const key of Object.keys(screens)) screens[key].hidden = key !== name;
+    const playing = name === "game";
+    const main = $("chess-main");
+    // Not inside the spectator hub's iframe: there is no nav to clear and no page around it.
+    if (main && !embedRoom) main.classList.toggle("is-playing", playing);
+    for (const id of ["chess-title-row", "chess-leaderboard"]) {
+      const el = $(id);
+      if (el) el.hidden = playing;
+    }
+    if (playing) {
+      window.scrollTo(0, 0);
+      requestAnimationFrame(fitBoard);
+    } else {
+      document.documentElement.classList.remove("chess-fullscreen");
+      const col = boardEl.closest(".chess-board-col");
+      if (col) col.style.width = "";
+    }
   }
+
+  // The board takes the largest square that leaves both player bars inside the window, and on a
+  // wide screen also room for the side panel beside it - the same at 100% and at 150% zoom
+  // (browser zoom changes innerWidth/innerHeight, so "resize" covers it). The side panel is
+  // made exactly as tall as the board column; its move list takes whatever is left in it.
+  const WIDE = window.matchMedia("(min-width: 900px)");
+  const SIDE_MIN = 240;
+  function fitBoard() {
+    if (screens.game.hidden) return;
+    const col = boardEl.closest(".chess-board-col");
+    const side = document.querySelector(".chess-side");
+    const wide = WIDE.matches;
+    document.documentElement.classList.toggle("chess-fullscreen", wide);
+    const section = screens.game;
+    const gap = parseFloat(getComputedStyle(section).columnGap) || 16;
+    const maxW = wide ? section.clientWidth - SIDE_MIN - gap : section.clientWidth;
+    const barsH = bars.top.offsetHeight + bars.bottom.offsetHeight;
+    const top = section.getBoundingClientRect().top + window.scrollY;
+    const maxH = window.innerHeight - top - barsH - 10;
+    const size = Math.floor(Math.max(200, Math.min(maxW, maxH)));
+    col.style.width = size + "px";
+    side.style.height = wide ? size + barsH + "px" : "";
+  }
+  window.addEventListener("resize", () => requestAnimationFrame(fitBoard));
 
   // --- Board ------------------------------------------------------------------------------------
   const squareEls = new Array(128).fill(null);
@@ -1045,6 +1085,7 @@
 
   function enterGame(newMode) {
     mode = newMode;
+    $("chess-unrated-badge").hidden = true;
     premoves = [];
     arrows.clear();
     marks.clear();
@@ -1059,10 +1100,119 @@
   }
 
   function onlinePanel(which) {
-    const idle = $("chess-online-idle");
-    const queued = $("chess-online-queued");
-    if (idle) idle.hidden = which !== "idle";
-    if (queued) queued.hidden = which !== "queued";
+    for (const [id, name] of [
+      ["chess-online-idle", "idle"],
+      ["chess-online-queued", "queued"],
+      ["chess-online-invite", "invite"],
+    ]) {
+      const el = $(id);
+      if (el) el.hidden = which !== name;
+    }
+  }
+
+  // --- Invite links -----------------------------------------------------------------------------
+  // The host's side: create (rated or not), show and copy the link, cancel. The server keeps the
+  // invite through a reload and re-announces it ("inviteCreated") when the host's page returns.
+  const inviteCard = $("chess-invite-card");
+  let inviteLink = "";
+
+  function wireInvites() {
+    client.on("inviteCreated", (msg) => {
+      inviteLink = location.origin + "/games/chess?invite=" + encodeURIComponent(msg.code);
+      $("chess-invite-link").value = inviteLink;
+      const terms = $("chess-invite-waiting-terms");
+      terms.textContent = msg.rated ? terms.dataset.rated : terms.dataset.unrated;
+      if (!mode) onlinePanel("invite");
+    });
+    // Somebody took the link (the server dropped the invite as it paired us): it is spent.
+    client.on("matchFound", () => {
+      inviteLink = "";
+    });
+    client.on("inviteClosed", () => {
+      inviteLink = "";
+      if (!mode) onlinePanel("idle");
+    });
+    $("chess-invite-create").addEventListener("click", () => {
+      client.send("createInvite", { rated: $("chess-invite-rated").checked });
+    });
+    $("chess-invite-cancel").addEventListener("click", () => client.send("cancelInvite"));
+    $("chess-invite-copy").addEventListener("click", () => {
+      const b = $("chess-invite-copy");
+      const label = b.dataset.label || b.textContent;
+      b.dataset.label = label;
+      const done = () => {
+        b.textContent = b.dataset.copied;
+        setTimeout(() => (b.textContent = label), 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inviteLink).then(done, () => selectLink());
+      else selectLink();
+    });
+    function selectLink() {
+      const input = $("chess-invite-link");
+      input.focus();
+      input.select();
+    }
+
+    // The guest's side: the page was opened on a link. Ask who sent it, show it, join on a click.
+    if (!inviteCard) return;
+    const code = inviteCard.dataset.code;
+    const errEl = $("chess-invite-error");
+    const showError = (text) => {
+      errEl.textContent = text;
+      errEl.hidden = !text;
+    };
+    // A used or dead link must not come back on a reload.
+    const forgetLink = () => {
+      if (inviteCard) inviteCard.hidden = true;
+      const url = new URL(location.href);
+      if (url.searchParams.has("invite")) {
+        url.searchParams.delete("invite");
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      }
+    };
+    client.on("_open", () => {
+      if (!inviteCard.hidden && !mode) client.send("peekInvite", { code });
+    });
+    client.on("invite", (msg) => {
+      if (msg.code !== code) return;
+      if (msg.own) {
+        forgetLink();
+        return;
+      }
+      $("chess-invite-loading").hidden = true;
+      $("chess-invite-ready").hidden = false;
+      const from = $("chess-invite-from");
+      from.textContent = fill(from.dataset.tpl, { name: (msg.host && msg.host.displayName) || "" });
+      const terms = $("chess-invite-terms");
+      terms.textContent = msg.rated ? terms.dataset.rated : terms.dataset.unrated;
+      const img = $("chess-invite-avatar");
+      const av = msg.host && msg.host.avatarUrl;
+      if (typeof av === "string" && /^https:\/\//.test(av)) {
+        img.src = av;
+        img.hidden = false;
+      }
+      showError("");
+    });
+    client.on("error", (msg) => {
+      const e = msg && msg.error;
+      if (inviteCard.hidden) return;
+      if (e === "invite-not-found") {
+        $("chess-invite-loading").hidden = true;
+        $("chess-invite-ready").hidden = true;
+        showError(errEl.dataset.invalid);
+      } else if (e === "host-away") {
+        $("chess-invite-accept").disabled = false;
+        showError(errEl.dataset.away);
+      } else if (e === "own-invite") {
+        forgetLink();
+      }
+    });
+    client.on("matchFound", forgetLink);
+    $("chess-invite-accept").addEventListener("click", () => {
+      $("chess-invite-accept").disabled = true;
+      showError("");
+      client.send("joinInvite", { code });
+    });
   }
 
   function backToSetup() {
@@ -1071,7 +1221,7 @@
     stopClockTimer();
     serverState = null;
     clockSnap = null;
-    onlinePanel("idle");
+    onlinePanel(inviteLink ? "invite" : "idle");
     renderSetup();
     showScreen("setup");
   }
@@ -1130,6 +1280,7 @@
       ratings = { w: undefined, b: undefined };
       lastDeadline = msg.deadline || null;
       enterGame("online");
+      $("chess-unrated-badge").hidden = msg.rated !== false;
       render(false);
     });
 
@@ -1191,6 +1342,7 @@
     });
 
     if (!embedRoom) {
+      wireInvites();
       client.on("queued", () => onlinePanel("queued"));
       client.on("matchCancelled", () => onlinePanel("idle"));
       $("chess-queue-button").addEventListener("click", () => {

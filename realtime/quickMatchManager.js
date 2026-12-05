@@ -57,7 +57,9 @@ function sendError(ws, error) {
 
 // config: { game, rated, mode: "turn-based"|"tick", engine, tickMs?, disconnectGraceMs?, playerInfo? }
 //
-// playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
+// invites: true lets a player create a private link instead of queueing (createInvite /
+// cancelInvite, and peekInvite / joinInvite for whoever opens it), rated or not as the host chose
+// - see "Invites" below. playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
 // to the players and the spectators, for a page that draws them next to the board (chess). Off by
 // default: it costs a profile lookup per game, which may reach Helix.
 //
@@ -70,6 +72,7 @@ function sendError(ws, error) {
 function createQuickMatchManager(config) {
   const { game, rated, mode, engine } = config;
   const playerInfo = !!config.playerInfo;
+  const invitesEnabled = !!config.invites;
   const tickMs = config.tickMs || 33;
   const disconnectGraceMs = config.disconnectGraceMs != null ? config.disconnectGraceMs : mode === "tick" ? 10 * 1000 : 20 * 1000;
 
@@ -316,13 +319,18 @@ function createQuickMatchManager(config) {
   // Pairing no longer starts the game outright - it opens a ready check. The
   // game only begins once both players Accept (beginPlay), or the match is
   // cancelled (cancelReadyCheck) if someone doesn't in time.
-  function createRoom(a, b) {
+  // opts: { rated?: false - an unrated invite game in a rated game; fromInvite?: true - a
+  //         cancelled ready check sends nobody back to the public queue; acceptedBy?: userId
+  //         already counted as accepted (the guest who just accepted the invite) }
+  function createRoom(a, b, opts = {}) {
     // Randomized seat assignment - who queued first shouldn't determine who
     // gets Connect Four's first move advantage.
     const [p0, p1] = Math.random() < 0.5 ? [a, b] : [b, a];
     const roomId = genRoomId();
     const room = {
       id: roomId,
+      rated: !!rated && opts.rated !== false,
+      fromInvite: !!opts.fromInvite,
       status: "readycheck",
       state: engine.createInitialState(),
       tickTimer: null,
@@ -342,18 +350,20 @@ function createQuickMatchManager(config) {
     lobbySockets.delete(b.ws);
     room.readyCheck.timer = setTimeout(() => resolveReadyCheckTimeout(room), READY_CHECK_MS);
     room.readyCheck.timer.unref();
+    if (opts.acceptedBy) room.readyCheck.accepted.add(String(opts.acceptedBy));
     for (const p of room.players) {
       safeSend(p.ws, {
         type: "matchFound",
         roomId,
         youAreSeat: p.seat,
-        rated: !!rated,
+        rated: room.rated,
         opponent: opponentInfoFor(room, p.seat),
         deadline: room.readyCheck.deadline,
         acceptedCount: 0,
         totalCount: room.players.length,
       });
     }
+    if (opts.acceptedBy) broadcastReadyCheck(room);
     return room;
   }
 
@@ -419,7 +429,7 @@ function createQuickMatchManager(config) {
     room.readyCheck = null;
     room.status = "playing";
     for (const p of room.players) userActiveRoom.set(p.userId, room.id);
-    if (rated) {
+    if (room.rated) {
       const userIds = room.players.map((p) => p.userId);
       room.preGameRatingsPromise = gameScoresRepo.getRatings(game, userIds, durakElo.DEFAULT_RATING);
     }
@@ -429,7 +439,7 @@ function createQuickMatchManager(config) {
         type: "matched",
         roomId: room.id,
         youAreSeat: p.seat,
-        rated: !!rated,
+        rated: room.rated,
         opponent: opponentInfoFor(room, p.seat),
         deadline: deadlinePayload(room),
       });
@@ -458,7 +468,8 @@ function createQuickMatchManager(config) {
     for (const p of room.players) {
       p.meta.roomId = null;
       if (!p.connected || p.userId === excludeUserId) continue;
-      if (accepted.has(p.userId)) requeue.push(p);
+      // An invite game falling through is over: neither side asked for a stranger.
+      if (accepted.has(p.userId) && !room.fromInvite) requeue.push(p);
       else {
         safeSend(p.ws, { type: "matchCancelled" });
         enterLobby(p.ws, p.meta);
@@ -482,6 +493,7 @@ function createQuickMatchManager(config) {
     if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
     if (queue.some((e) => e.userId === meta.userId)) return sendError(ws, "already-queued");
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
+    dropInviteOf(meta.userId, "cancelled");
     const entry = { userId: meta.userId, ws, meta, queuedAt: Date.now() };
     queue.push(entry);
     safeSend(ws, { type: "queued", queueSize: queue.length, queuedAt: entry.queuedAt });
@@ -493,6 +505,130 @@ function createQuickMatchManager(config) {
     if (idx < 0) return;
     queue.splice(idx, 1);
     queueSizeChanged();
+  }
+
+  // --- Invites ---------------------------------------------------------------------------------
+  // A private link to a game with whoever opens it: no queue, the host chooses rated or not. The
+  // invite lives in memory (a restart ends it, as it ends every room), is single-use, and lasts
+  // INVITE_TTL_MS or until the host has been away for INVITE_HOST_GONE_MS - a reload or a
+  // dropped connection does not lose it, closing the tab for good does. Queueing and holding an
+  // invite exclude each other. The guest's click on the invite counts as their Accept in the
+  // ready check; the host still has to accept, which is what catches a host who walked away.
+  const INVITE_TTL_MS = 30 * 60 * 1000;
+  const INVITE_HOST_GONE_MS = 2 * 60 * 1000;
+  const invites = new Map(); // code -> { code, hostUserId, hostMeta, hostWs, rated, ttlTimer, goneTimer }
+  const inviteByUser = new Map(); // host userId -> code
+
+  function genInviteCode() {
+    let code;
+    do {
+      code = crypto.randomBytes(6).toString("base64url");
+    } while (invites.has(code));
+    return code;
+  }
+
+  function dropInvite(code, reason) {
+    const inv = invites.get(code);
+    if (!inv) return;
+    clearTimeout(inv.ttlTimer);
+    clearTimeout(inv.goneTimer);
+    invites.delete(code);
+    if (inviteByUser.get(inv.hostUserId) === code) inviteByUser.delete(inv.hostUserId);
+    if (reason) safeSend(inv.hostWs, { type: "inviteClosed", reason });
+  }
+
+  function dropInviteOf(userId, reason) {
+    const code = inviteByUser.get(String(userId));
+    if (code) dropInvite(code, reason);
+  }
+
+  function invitePayload(inv) {
+    return { type: "inviteCreated", code: inv.code, rated: inv.rated };
+  }
+
+  function handleCreateInvite(ws, meta, opts) {
+    if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
+    const qIdx = queue.findIndex((e) => e.userId === meta.userId);
+    if (qIdx >= 0) {
+      queue.splice(qIdx, 1);
+      queueSizeChanged();
+    }
+    dropInviteOf(meta.userId, null);
+    const inv = {
+      code: genInviteCode(),
+      hostUserId: meta.userId,
+      hostMeta: meta,
+      hostWs: ws,
+      rated: !!rated && !!(opts && opts.rated),
+      ttlTimer: null,
+      goneTimer: null,
+    };
+    inv.ttlTimer = setTimeout(() => dropInvite(inv.code, "expired"), INVITE_TTL_MS);
+    inv.ttlTimer.unref();
+    invites.set(inv.code, inv);
+    inviteByUser.set(meta.userId, inv.code);
+    safeSend(ws, invitePayload(inv));
+  }
+
+  function handleCancelInvite(ws, meta) {
+    dropInviteOf(meta.userId, null);
+    safeSend(ws, { type: "inviteClosed", reason: "cancelled" });
+  }
+
+  // What the invited page shows before its visitor decides: who invites and on what terms.
+  function handlePeekInvite(ws, meta, code) {
+    const inv = typeof code === "string" ? invites.get(code) : null;
+    if (!inv) return sendError(ws, "invite-not-found");
+    safeSend(ws, {
+      type: "invite",
+      code: inv.code,
+      rated: inv.rated,
+      own: inv.hostUserId === meta.userId,
+      host: { displayName: inv.hostMeta.displayName, login: inv.hostMeta.login, avatarUrl: inv.hostMeta.avatarUrl || null },
+    });
+  }
+
+  function handleJoinInvite(ws, meta, code) {
+    const inv = typeof code === "string" ? invites.get(code) : null;
+    if (!inv) return sendError(ws, "invite-not-found");
+    if (inv.hostUserId === meta.userId) return sendError(ws, "own-invite");
+    if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    if (!inv.hostWs || inv.hostWs.readyState !== 1 || inv.hostMeta.roomId || inv.hostMeta.watchRoomId) {
+      return sendError(ws, "host-away");
+    }
+    const qIdx = queue.findIndex((e) => e.userId === meta.userId);
+    if (qIdx >= 0) queue.splice(qIdx, 1);
+    dropInviteOf(meta.userId, "cancelled");
+    dropInvite(inv.code, null);
+    createRoom(
+      { userId: inv.hostUserId, ws: inv.hostWs, meta: inv.hostMeta },
+      { userId: meta.userId, ws, meta },
+      { rated: inv.rated, fromInvite: true, acceptedBy: meta.userId }
+    );
+    queueSizeChanged();
+  }
+
+  // The host's socket closed: keep the invite for a while, a reload comes straight back.
+  function inviteHostLeft(ws, meta) {
+    const code = inviteByUser.get(meta.userId);
+    const inv = code ? invites.get(code) : null;
+    if (!inv || inv.hostWs !== ws) return;
+    inv.hostWs = null;
+    clearTimeout(inv.goneTimer);
+    inv.goneTimer = setTimeout(() => dropInvite(inv.code, null), INVITE_HOST_GONE_MS);
+    inv.goneTimer.unref();
+  }
+
+  function inviteHostBack(ws, meta) {
+    const code = inviteByUser.get(meta.userId);
+    const inv = code ? invites.get(code) : null;
+    if (!inv) return;
+    inv.hostWs = ws;
+    inv.hostMeta = meta;
+    clearTimeout(inv.goneTimer);
+    inv.goneTimer = null;
+    safeSend(ws, invitePayload(inv));
   }
 
   function findSelf(room, meta) {
@@ -543,7 +679,7 @@ function createQuickMatchManager(config) {
     const reason = outcome && typeof outcome.reason === "string" ? outcome.reason : null;
 
     let deltas = null;
-    if (rated && !aborted) {
+    if (room.rated && !aborted) {
       try {
         const ratings = await room.preGameRatingsPromise;
         const entries = room.players.map((p) => ({
@@ -621,6 +757,14 @@ function createQuickMatchManager(config) {
         return handleWatchRoom(ws, meta, msg.roomId);
       case "leaveWatch":
         return handleLeaveWatch(ws, meta);
+      case "createInvite":
+        return invitesEnabled ? handleCreateInvite(ws, meta, msg) : undefined;
+      case "cancelInvite":
+        return invitesEnabled ? handleCancelInvite(ws, meta) : undefined;
+      case "peekInvite":
+        return invitesEnabled ? handlePeekInvite(ws, meta, msg.code) : undefined;
+      case "joinInvite":
+        return invitesEnabled ? handleJoinInvite(ws, meta, msg.code) : undefined;
       default:
         return;
     }
@@ -628,6 +772,7 @@ function createQuickMatchManager(config) {
 
   function onClose(ws, meta) {
     lobbySockets.delete(ws);
+    if (invitesEnabled) inviteHostLeft(ws, meta);
 
     const qIdx = queue.findIndex((e) => e.ws === ws);
     if (qIdx >= 0) {
@@ -706,7 +851,7 @@ function createQuickMatchManager(config) {
           type: "matched",
           roomId: room.id,
           youAreSeat: player.seat,
-          rated: !!rated,
+          rated: room.rated,
           opponent: opponentInfoFor(room, player.seat),
           deadline: deadlinePayload(room),
         });
@@ -726,6 +871,7 @@ function createQuickMatchManager(config) {
     // queue count and match list right away, before the client ever sends
     // {type:"queue"}.
     enterLobby(ws, meta);
+    if (invitesEnabled) inviteHostBack(ws, meta);
   }
 
   return { handleConnection };
