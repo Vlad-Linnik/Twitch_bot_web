@@ -195,6 +195,32 @@ module.exports = [
       </svg>`,
   },
   {
+    id: "chess",
+    url: "/games/chess",
+    nameKey: "games.chess.name",
+    descKey: "games.chess.cardDescription",
+    preview: `
+      <svg width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
+        <g>
+          <rect x="27" y="5" width="20" height="20" fill="#b58863"/><rect x="47" y="5" width="20" height="20" fill="#f0d9b5"/>
+          <rect x="67" y="5" width="20" height="20" fill="#b58863"/><rect x="87" y="5" width="20" height="20" fill="#f0d9b5"/>
+          <rect x="27" y="25" width="20" height="20" fill="#f0d9b5"/><rect x="47" y="25" width="20" height="20" fill="#b58863"/>
+          <rect x="67" y="25" width="20" height="20" fill="#f0d9b5"/><rect x="87" y="25" width="20" height="20" fill="#b58863"/>
+          <rect x="27" y="45" width="20" height="20" fill="#b58863"/><rect x="47" y="45" width="20" height="20" fill="#f0d9b5"/>
+          <rect x="67" y="45" width="20" height="20" fill="#b58863"/><rect x="87" y="45" width="20" height="20" fill="#f0d9b5"/>
+          <rect x="27" y="65" width="20" height="20" fill="#f0d9b5"/><rect x="47" y="65" width="20" height="20" fill="#b58863"/>
+          <rect x="67" y="65" width="20" height="20" fill="#f0d9b5"/><rect x="87" y="65" width="20" height="20" fill="#b58863"/>
+          <rect x="107" y="5" width="20" height="80" fill="#b58863" opacity="0.35"/>
+        </g>
+        <g font-family="'Segoe UI Symbol','Noto Sans Symbols 2','DejaVu Sans',serif" font-size="19" text-anchor="middle" stroke-width="0.9" paint-order="stroke">
+          <text x="57" y="62" fill="#fafafa" stroke="#171717">&#9822;&#65038;</text>
+          <text x="77" y="42" fill="#171717" stroke="#e5e5e5">&#9819;&#65038;</text>
+          <text x="97" y="82" fill="#fafafa" stroke="#171717">&#9818;&#65038;</text>
+          <text x="37" y="22" fill="#171717" stroke="#e5e5e5">&#9820;&#65038;</text>
+        </g>
+      </svg>`,
+  },
+  {
     id: "sunduchki",
     url: "/games/sunduchki",
     nameKey: "games.sunduchki.name",

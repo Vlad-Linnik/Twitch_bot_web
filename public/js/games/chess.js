@@ -1,0 +1,1278 @@
+// /games/chess - one board for three ways of using it:
+//  - against the computer: everything runs here, the search in a Web Worker
+//    (public/js/games/chess-ai-worker.js), the game kept in localStorage so a reload resumes it;
+//  - online: realtime/quickMatchManager.js + lib/chessMatch.js decide everything, this file sends
+//    moves and draws whatever state comes back (a move is shown at once and corrected if the
+//    server says otherwise);
+//  - spectating, including inside the /games/watch hub's iframe (?watch=<roomId>).
+// The rules are public/js/games/engines/chessEngine.js, the same file the server validates with.
+(function () {
+  "use strict";
+
+  const root = document.getElementById("chess-root");
+  if (!root || !window.ChessEngine) return;
+  const Chess = window.ChessEngine;
+  const i18n = JSON.parse(document.getElementById("chess-i18n").textContent);
+
+  const embedRoom = root.dataset.watchRoom || null;
+  const wsPath = root.dataset.wsPath || "";
+  const myName = root.dataset.me || i18n.you;
+  const myAvatar = root.dataset.meAvatar || "";
+
+  // Solid glyphs for both colours (the CSS fills and outlines them), each followed by U+FE0E so
+  // no platform swaps the pawn for its emoji.
+  const GLYPH = { k: "♚︎", q: "♛︎", r: "♜︎", b: "♝︎", n: "♞︎", p: "♟︎" };
+  const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const START_COUNT = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const TYPE_CHAR = " pnbrqk";
+
+  const STORAGE_GAME = "chess.computer.game.v1";
+  const STORAGE_SETTINGS = "chess.computer.settings.v1";
+  const STORAGE_BEST = "chess.computer.bestLevel.v1";
+
+  const $ = (id) => document.getElementById(id);
+  const screens = { setup: $("chess-screen-setup"), game: $("chess-screen-game") };
+  const boardEl = $("chess-board");
+  const statusEl = $("chess-status");
+  const movesEl = $("chess-moves");
+  const promotionEl = $("chess-promotion");
+  const resultEl = $("chess-result");
+  const bars = { top: $("chess-player-top"), bottom: $("chess-player-bottom") };
+  const btn = {
+    takeback: $("chess-takeback"),
+    offerDraw: $("chess-offer-draw"),
+    resign: $("chess-resign"),
+    flip: $("chess-flip"),
+    playAgain: $("chess-play-again"),
+    toMenu: $("chess-to-menu"),
+  };
+
+  function fill(tpl, vars) {
+    return String(tpl || "").replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] != null ? vars[k] : ""));
+  }
+  function readJson(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+  function writeJson(key, value) {
+    try {
+      if (value == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {
+      /* storage full or disabled - the game still plays, it just won't survive a reload */
+    }
+  }
+
+  // --- Sound ----------------------------------------------------------------------------------
+  const SOUND_MOVE = new Audio("/sounds/games/connect-four/drop.wav");
+  SOUND_MOVE.volume = 0.35;
+  const SOUND_CAPTURE = new Audio("/sounds/games/connect-four/drop.wav");
+  SOUND_CAPTURE.volume = 0.7;
+  const SOUND_END = new Audio("/sounds/games/connect-four/game-over.wav");
+  SOUND_END.volume = 0.5;
+  function playSound(base) {
+    try {
+      const node = base.cloneNode(true);
+      node.volume = base.volume * (window.gameVolume ? window.gameVolume.get() : 1);
+      node.play().catch(() => {});
+    } catch (_) {
+      /* audio blocked or unsupported */
+    }
+  }
+
+  // --- Game state -------------------------------------------------------------------------------
+  let mode = null; // "computer" | "online" | "spectate"
+  let pos = new Chess.Position();
+  let moves = [];
+  let sans = [];
+  let myColor = "w";
+  let orientation = "w";
+  let gameOver = false;
+  let selected = -1;
+  let targets = []; // legal moves of the selected piece
+  let targetSqs = new Set(); // squares the selected piece may go to (a move now, or a premove)
+  // Premoves: moves queued while it is the opponent's turn, played the instant it becomes ours -
+  // the first that turns out illegal then drops the whole queue. Shown on the board as if made.
+  let premoves = []; // [{ from, to }] 0x88 squares
+  let names = { w: "", b: "" };
+  let avatars = { w: "", b: "" };
+  // Online only: a number, null for a player with no rated game yet, undefined while unknown.
+  let ratings = { w: undefined, b: undefined };
+
+  // Computer
+  let level = 5;
+  let chosenColor = "r";
+  let thinking = false;
+  let thinkId = 0;
+  let worker = null;
+
+  // Online
+  let client = null;
+  let mySeat = 0;
+  let serverState = null;
+  let clockSnap = null; // { remaining: [w, b], running, firstMove, recvAt, firstMoveEndsAt }
+  let clockTimer = null;
+
+  function colorOfSide(side) {
+    return side === Chess.WHITE ? "w" : "b";
+  }
+  function sideToMove() {
+    return colorOfSide(pos.side);
+  }
+
+  function showScreen(name) {
+    for (const key of Object.keys(screens)) screens[key].hidden = key !== name;
+  }
+
+  // --- Board ------------------------------------------------------------------------------------
+  const squareEls = new Array(128).fill(null);
+
+  // Squares are rebuilt only when the orientation changes; pieces on every render.
+  function buildSquares() {
+    boardEl.textContent = "";
+    squareEls.fill(null);
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const rank = orientation === "w" ? 7 - row : row;
+        const file = orientation === "w" ? col : 7 - col;
+        const sq = rank * 16 + file;
+        const el = document.createElement("div");
+        el.className = "chess-sq " + ((rank + file) % 2 ? "is-light" : "is-dark");
+        el.dataset.sq = String(sq);
+        if (col === 0) {
+          const c = document.createElement("span");
+          c.className = "chess-coord chess-coord-rank";
+          c.textContent = String(rank + 1);
+          el.appendChild(c);
+        }
+        if (row === 7) {
+          const c = document.createElement("span");
+          c.className = "chess-coord chess-coord-file";
+          c.textContent = "abcdefgh"[file];
+          el.appendChild(c);
+        }
+        squareEls[sq] = el;
+        boardEl.appendChild(el);
+      }
+    }
+  }
+
+  function lastMove() {
+    if (!moves.length) return null;
+    const u = moves[moves.length - 1];
+    return { from: Chess.parseSquare(u.slice(0, 2)), to: Chess.parseSquare(u.slice(2, 4)) };
+  }
+
+  // Slides the piece that just moved in from where it came from. Percentages of the piece's own
+  // box are squares, so no measuring is needed.
+  function animateArrival(from, to) {
+    const el = squareEls[to] && squareEls[to].querySelector(".chess-piece");
+    if (!el || !el.animate) return;
+    const sign = orientation === "w" ? 1 : -1;
+    const dx = ((from & 7) - (to & 7)) * 100 * sign;
+    const dy = ((to >> 4) - (from >> 4)) * 100 * sign;
+    try {
+      el.animate([{ transform: `translate(${dx}%, ${dy}%)` }, { transform: "translate(0, 0)" }], {
+        duration: 180,
+        easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+      });
+    } catch (_) {
+      /* no Web Animations - the piece is already where it belongs */
+    }
+  }
+
+  // The board as the player sees it: the real position with the queued premoves played on it
+  // (no legality, just the pieces moved - castling takes its rook along, a pawn on the last rank
+  // becomes a queen).
+  function displayBoard() {
+    if (!premoves.length) return pos.board;
+    const b = Int8Array.from(pos.board);
+    for (const { from, to } of premoves) {
+      let piece = b[from];
+      if (!piece) continue;
+      const type = Chess.pieceType(piece);
+      if (type === Chess.KING && Math.abs(to - from) === 2) {
+        const rFrom = to > from ? from + 3 : from - 4;
+        const rTo = to > from ? from + 1 : from - 1;
+        b[rTo] = b[rFrom];
+        b[rFrom] = 0;
+      }
+      if (type === Chess.PAWN && (to >> 4 === 7 || to >> 4 === 0)) {
+        piece = Chess.makePiece(Chess.pieceColor(piece), Chess.QUEEN);
+      }
+      b[to] = piece;
+      b[from] = 0;
+    }
+    return b;
+  }
+
+  function renderBoard(animate) {
+    const lm = lastMove();
+    const board = displayBoard();
+    const checkSq = pos.inCheck() ? pos.kings[pos.side] : -1;
+    const preSquares = new Set();
+    for (const pm of premoves) {
+      preSquares.add(pm.from);
+      preSquares.add(pm.to);
+    }
+    for (let sq = 0; sq < 128; sq++) {
+      const el = squareEls[sq];
+      if (!el) continue;
+      const old = el.querySelector(".chess-piece");
+      if (old) old.remove();
+      const p = board[sq];
+      el.classList.toggle("is-last", !!lm && (sq === lm.from || sq === lm.to));
+      el.classList.toggle("is-premove", preSquares.has(sq));
+      el.classList.toggle("is-selected", sq === selected);
+      el.classList.toggle("is-check", sq === checkSq);
+      el.classList.toggle("is-target", targetSqs.has(sq));
+      el.classList.toggle("has-piece", !!p);
+      if (!p) continue;
+      const color = Chess.pieceColor(p) === Chess.WHITE ? "w" : "b";
+      const span = document.createElement("span");
+      span.className = "chess-piece is-" + color;
+      span.textContent = GLYPH[TYPE_CHAR[Chess.pieceType(p)]];
+      el.appendChild(span);
+    }
+    boardEl.classList.toggle("is-locked", !canMoveNow() && !canPremove());
+    // Not when a premove has put something else on that square: the slide would be of the wrong piece.
+    if (animate && lm && board[lm.to] === pos.board[lm.to]) animateArrival(lm.from, lm.to);
+    renderArrows();
+  }
+
+  function renderMoves() {
+    movesEl.textContent = "";
+    for (let i = 0; i < sans.length; i += 2) {
+      const li = document.createElement("li");
+      const no = document.createElement("span");
+      no.className = "chess-move-no";
+      no.textContent = i / 2 + 1 + ".";
+      li.appendChild(no);
+      for (let j = i; j < i + 2; j++) {
+        const s = document.createElement("span");
+        s.className = "chess-move" + (j === sans.length - 1 ? " is-current" : "");
+        s.textContent = sans[j] || "";
+        li.appendChild(s);
+      }
+      movesEl.appendChild(li);
+    }
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  // Captured pieces per side and the material balance, read off the board itself.
+  function renderPlayers() {
+    const count = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+    let material = 0;
+    for (const pc of pos.pieces()) {
+      if (pc.type === "k") continue;
+      count[pc.color][pc.type]++;
+      material += (pc.color === "w" ? 1 : -1) * VALUE[pc.type];
+    }
+    const bottomColor = orientation;
+    const topColor = orientation === "w" ? "b" : "w";
+    for (const [bar, color] of [
+      [bars.bottom, bottomColor],
+      [bars.top, topColor],
+    ]) {
+      bar.dataset.color = color;
+      bar.querySelector(".chess-player-name").textContent = names[color] || "";
+      const img = bar.querySelector(".chess-player-avatar");
+      if (avatars[color]) {
+        if (img.getAttribute("src") !== avatars[color]) img.src = avatars[color];
+        img.hidden = false;
+      } else {
+        img.hidden = true;
+        img.removeAttribute("src");
+      }
+      const r = ratings[color];
+      bar.querySelector(".chess-player-rating").textContent =
+        typeof r === "number" ? "(" + r + ")" : r === null ? "(" + i18n.newPlayer + ")" : "";
+      const capturedEl = bar.querySelector(".chess-player-captured");
+      capturedEl.textContent = "";
+      const enemy = color === "w" ? "b" : "w";
+      // A piece beyond the starting set is a promoted pawn: that pawn was not captured.
+      let promoted = 0;
+      for (const t of ["q", "r", "b", "n"]) promoted += Math.max(0, count[enemy][t] - START_COUNT[t]);
+      let glyphs = "";
+      for (const t of ["q", "r", "b", "n", "p"]) {
+        const lost = Math.max(0, START_COUNT[t] - count[enemy][t] - (t === "p" ? promoted : 0));
+        glyphs += GLYPH[t].repeat(lost);
+      }
+      capturedEl.append(glyphs);
+      const adv = color === "w" ? material : -material;
+      if (adv > 0) {
+        const a = document.createElement("span");
+        a.className = "chess-adv";
+        a.textContent = "+" + adv;
+        capturedEl.appendChild(a);
+      }
+    }
+    renderClocks();
+  }
+
+  function setStatus(text, isCheck) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("is-check", !!isCheck);
+  }
+
+  function renderStatus() {
+    if (gameOver) return; // the result panel says it
+    const check = pos.inCheck();
+    let text;
+    if (mode === "spectate") text = sideToMove() === "w" ? i18n.whiteToMove : i18n.blackToMove;
+    else if (mode === "computer" && thinking) text = i18n.computerThinking;
+    else text = sideToMove() === myColor ? i18n.yourTurn : i18n.opponentTurn;
+    if (mode === "online" || mode === "spectate") {
+      const left = firstMoveSecondsLeft();
+      if (left != null) text += " · " + fill(i18n.firstMoveTpl, { seconds: left });
+    }
+    if (check) text += " " + i18n.check;
+    setStatus(text, check);
+  }
+
+  function renderControls() {
+    const playing = !gameOver;
+    btn.takeback.hidden = mode !== "computer" || !playing;
+    btn.takeback.disabled = !canTakeBack();
+    btn.offerDraw.hidden = mode !== "online" || !playing;
+    btn.resign.hidden = mode === "spectate" || !playing;
+    const offer = mode === "online" && serverState ? serverState.drawOffer : null;
+    btn.offerDraw.disabled = offer === mySeat || moves.length < 2;
+    $("chess-draw-sent").hidden = !(playing && offer === mySeat);
+    $("chess-draw-offer").hidden = !(playing && offer === (mySeat ^ 1));
+  }
+
+  function render(animate) {
+    renderBoard(animate);
+    renderMoves();
+    renderPlayers();
+    renderStatus();
+    renderControls();
+  }
+
+  // --- Clocks (online) -------------------------------------------------------------------------
+  function fmtClock(ms) {
+    const total = Math.max(0, ms);
+    if (total < 10000) {
+      const s = Math.floor(total / 1000);
+      return "0:" + String(s).padStart(2, "0") + "." + Math.floor((total % 1000) / 100);
+    }
+    const sec = Math.ceil(total / 1000);
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+
+  function clockMs(seat) {
+    if (!clockSnap) return 0;
+    let ms = clockSnap.remaining[seat];
+    if (!gameOver && clockSnap.running === seat) ms -= performance.now() - clockSnap.recvAt;
+    return Math.max(0, ms);
+  }
+
+  function firstMoveSecondsLeft() {
+    if (!clockSnap || !clockSnap.firstMove || clockSnap.firstMoveEndsAt == null || gameOver) return null;
+    return Math.max(0, Math.ceil((clockSnap.firstMoveEndsAt - performance.now()) / 1000));
+  }
+
+  function renderClocks() {
+    const show = (mode === "online" || mode === "spectate") && !!clockSnap;
+    for (const bar of [bars.top, bars.bottom]) {
+      const el = bar.querySelector(".chess-clock");
+      el.hidden = !show;
+      if (!show) continue;
+      const seat = bar.dataset.color === "w" ? 0 : 1;
+      const ms = clockMs(seat);
+      el.textContent = fmtClock(ms);
+      el.classList.toggle("is-running", !gameOver && clockSnap.running === seat);
+      el.classList.toggle("is-low", !gameOver && clockSnap.running === seat && ms < 20000);
+    }
+  }
+
+  function startClockTimer() {
+    if (clockTimer) return;
+    clockTimer = setInterval(() => {
+      renderClocks();
+      if (clockSnap && clockSnap.firstMove) renderStatus();
+    }, 100);
+  }
+  function stopClockTimer() {
+    if (clockTimer) clearInterval(clockTimer);
+    clockTimer = null;
+  }
+
+  // --- Input ------------------------------------------------------------------------------------
+  function canMoveNow() {
+    if (gameOver || mode === "spectate" || !mode) return false;
+    if (mode === "online" && serverState && serverState.result) return false;
+    if (sideToMove() !== myColor) return false;
+    if (mode === "computer" && thinking) return false;
+    return true;
+  }
+
+  // The opponent is to move (or the computer is thinking): what the player does now is a premove.
+  function canPremove() {
+    if (gameOver || mode === "spectate" || !mode) return false;
+    if (mode === "online" && serverState && serverState.result) return false;
+    return !canMoveNow();
+  }
+
+  function select(sq) {
+    selected = sq;
+    if (sq < 0) {
+      targets = [];
+      targetSqs = new Set();
+    } else if (canMoveNow()) {
+      targets = pos.legalMoves().filter((m) => Chess.moveFrom(m) === sq);
+      targetSqs = new Set(targets.map((m) => Chess.moveTo(m)));
+    } else {
+      targets = [];
+      targetSqs = premoveSquares(sq);
+    }
+    renderBoard(false);
+  }
+
+  // Where a piece could go once the opponent has moved: its moves on an otherwise empty board
+  // (a pawn may also take diagonally - the opponent may yet put something there), plus castling
+  // while the right is there. Whether the move is legal is decided when it is played.
+  function premoveSquares(from) {
+    const b = displayBoard();
+    const p = b[from];
+    const out = new Set();
+    if (!p) return out;
+    const type = Chess.pieceType(p);
+    const white = Chess.pieceColor(p) === Chess.WHITE;
+    const add = (sq) => {
+      if (!(sq & 0x88) && sq !== from) out.add(sq);
+    };
+    const ray = (d) => {
+      for (let sq = from + d; !(sq & 0x88); sq += d) out.add(sq);
+    };
+    if (type === Chess.PAWN) {
+      const d = white ? 16 : -16;
+      add(from + d);
+      if (from >> 4 === (white ? 1 : 6)) add(from + 2 * d);
+      add(from + d - 1);
+      add(from + d + 1);
+    } else if (type === Chess.KNIGHT) {
+      for (const k of [33, 31, 18, 14, -33, -31, -18, -14]) add(from + k);
+    } else if (type === Chess.KING) {
+      for (const k of [17, 15, -17, -15, 16, -16, 1, -1]) add(from + k);
+      if (white && from === 4) {
+        if (pos.castle & 1) add(6);
+        if (pos.castle & 2) add(2);
+      } else if (!white && from === 116) {
+        if (pos.castle & 4) add(118);
+        if (pos.castle & 8) add(114);
+      }
+    } else {
+      const diag = [17, 15, -17, -15];
+      const line = [16, -16, 1, -1];
+      if (type === Chess.BISHOP || type === Chess.QUEEN) diag.forEach(ray);
+      if (type === Chess.ROOK || type === Chess.QUEEN) line.forEach(ray);
+    }
+    return out;
+  }
+
+  // The selection's targets belong to the turn they were computed in: a premove's squares are no
+  // use once it is the player's move, and the other way round.
+  function refreshSelection() {
+    if (selected < 0) return;
+    if (isOwnPiece(selected)) select(selected);
+    else {
+      selected = -1;
+      targets = [];
+      targetSqs = new Set();
+    }
+  }
+
+  function clearPremoves() {
+    if (!premoves.length && selected < 0) return;
+    premoves = [];
+    selected = -1;
+    targets = [];
+    targetSqs = new Set();
+    renderBoard(false);
+  }
+
+  // Called whenever it has just become the player's turn.
+  function runPremove() {
+    if (!premoves.length || !canMoveNow()) return;
+    const next = premoves.shift();
+    const candidates = pos.legalMoves().filter((m) => Chess.moveFrom(m) === next.from && Chess.moveTo(m) === next.to);
+    const m = candidates.find((c) => !Chess.movePromo(c) || Chess.movePromo(c) === Chess.QUEEN);
+    if (!m) {
+      premoves = [];
+      renderBoard(false);
+      return;
+    }
+    playerMove(m, false);
+  }
+
+  // --- Arrows and marks (right button) -------------------------------------------------------
+  // Right click on a square marks it, right drag draws an arrow, the same gesture again removes
+  // it, any left click on the board clears them all. Shift / Ctrl / Alt pick another colour.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const arrowsSvg = document.createElementNS(SVG_NS, "svg");
+  arrowsSvg.setAttribute("viewBox", "0 0 800 800");
+  arrowsSvg.setAttribute("class", "chess-arrows");
+  arrowsSvg.setAttribute("aria-hidden", "true");
+  boardEl.parentElement.appendChild(arrowsSvg);
+  const ARROW_COLORS = { o: "rgba(255, 170, 0, 0.8)", g: "rgba(30, 160, 60, 0.8)", r: "rgba(225, 40, 40, 0.8)", b: "rgba(40, 120, 235, 0.8)" };
+  const MARK_COLORS = { o: "rgba(235, 97, 80, 0.75)", g: "rgba(30, 160, 60, 0.6)", r: "rgba(225, 40, 40, 0.65)", b: "rgba(40, 120, 235, 0.6)" };
+  const arrows = new Map(); // "from-to" -> { from, to, color }
+  const marks = new Map(); // sq -> color
+  let rightDrag = null; // { from, to, color, pointerId }
+
+  function arrowColor(e) {
+    if (e.shiftKey) return "g";
+    if (e.ctrlKey || e.metaKey) return "r";
+    if (e.altKey) return "b";
+    return "o";
+  }
+
+  function squareCenter(sq) {
+    const file = sq & 7;
+    const rank = sq >> 4;
+    const col = orientation === "w" ? file : 7 - file;
+    const row = orientation === "w" ? 7 - rank : rank;
+    return [col * 100 + 50, row * 100 + 50];
+  }
+
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const k of Object.keys(attrs)) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  // A knight's jump is drawn as an L, long leg first, like the move itself.
+  function drawArrow(from, to, color, preview) {
+    const start = squareCenter(from);
+    const end = squareCenter(to);
+    const df = Math.abs((to & 7) - (from & 7));
+    const dr = Math.abs((to >> 4) - (from >> 4));
+    const pts = [start];
+    if ((df === 1 && dr === 2) || (df === 2 && dr === 1)) {
+      pts.push(dr === 2 ? [start[0], end[1]] : [end[0], start[1]]);
+    }
+    const last = pts[pts.length - 1];
+    const len = Math.hypot(end[0] - last[0], end[1] - last[1]) || 1;
+    const ux = (end[0] - last[0]) / len;
+    const uy = (end[1] - last[1]) / len;
+    const HEAD = 38;
+    const HALF = 24;
+    const tip = [end[0] - ux * 6, end[1] - uy * 6];
+    const base = [tip[0] - ux * HEAD, tip[1] - uy * HEAD];
+    pts.push(base);
+    const fillColor = ARROW_COLORS[color];
+    const g = svgEl("g", { opacity: preview ? "0.6" : "1" });
+    g.appendChild(
+      svgEl("polyline", {
+        points: pts.map((p) => p.join(",")).join(" "),
+        fill: "none",
+        stroke: fillColor,
+        "stroke-width": "17",
+        "stroke-linejoin": "round",
+      })
+    );
+    g.appendChild(
+      svgEl("polygon", {
+        points: [tip, [base[0] - uy * HALF, base[1] + ux * HALF], [base[0] + uy * HALF, base[1] - ux * HALF]]
+          .map((p) => p.join(","))
+          .join(" "),
+        fill: fillColor,
+      })
+    );
+    arrowsSvg.appendChild(g);
+  }
+
+  function renderArrows() {
+    arrowsSvg.textContent = "";
+    for (const [sq, color] of marks) {
+      const [cx, cy] = squareCenter(sq);
+      arrowsSvg.appendChild(svgEl("rect", { x: cx - 50, y: cy - 50, width: 100, height: 100, fill: MARK_COLORS[color] }));
+    }
+    for (const a of arrows.values()) drawArrow(a.from, a.to, a.color, false);
+    if (rightDrag && rightDrag.to >= 0 && rightDrag.to !== rightDrag.from) drawArrow(rightDrag.from, rightDrag.to, rightDrag.color, true);
+  }
+
+  function clearAnnotations() {
+    if (!arrows.size && !marks.size) return;
+    arrows.clear();
+    marks.clear();
+    renderArrows();
+  }
+
+  function finishRightDrag(to) {
+    const d = rightDrag;
+    rightDrag = null;
+    if (to >= 0) {
+      if (to === d.from) {
+        if (marks.get(to) === d.color) marks.delete(to);
+        else marks.set(to, d.color);
+      } else {
+        const key = d.from + "-" + to;
+        if (arrows.has(key) && arrows.get(key).color === d.color) arrows.delete(key);
+        else arrows.set(key, { from: d.from, to, color: d.color });
+      }
+    }
+    renderArrows();
+  }
+
+  boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  function squareFromPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const sqEl = el && el.closest ? el.closest(".chess-sq") : null;
+    return sqEl && boardEl.contains(sqEl) ? Number(sqEl.dataset.sq) : -1;
+  }
+
+  function isOwnPiece(sq) {
+    const p = displayBoard()[sq];
+    return !!p && colorOfSide(Chess.pieceColor(p)) === myColor;
+  }
+
+  let drag = null; // { from, startX, startY, ghost, wasSelected, pointerId }
+  let hoverSq = -1;
+
+  function setHover(sq) {
+    if (hoverSq === sq) return;
+    if (hoverSq >= 0 && squareEls[hoverSq]) squareEls[hoverSq].classList.remove("is-hover");
+    hoverSq = sq;
+    if (sq >= 0 && squareEls[sq]) squareEls[sq].classList.add("is-hover");
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    if (drag.ghost) drag.ghost.remove();
+    const src = squareEls[drag.from] && squareEls[drag.from].querySelector(".chess-piece");
+    if (src) src.classList.remove("is-dragging-source");
+    setHover(-1);
+    drag = null;
+  }
+
+  boardEl.addEventListener("pointerdown", (e) => {
+    const sq = squareFromPoint(e.clientX, e.clientY);
+    if (e.button === 2) {
+      e.preventDefault();
+      // The right button first takes back queued premoves; only with none queued does it draw.
+      if (premoves.length) {
+        clearPremoves();
+        return;
+      }
+      if (sq < 0 || drag) return;
+      rightDrag = { from: sq, to: sq, color: arrowColor(e), pointerId: e.pointerId };
+      try {
+        boardEl.setPointerCapture(e.pointerId);
+      } catch (_) {
+        /* capture is a nicety */
+      }
+      return;
+    }
+    if (e.button !== 0 || !promotionEl.hidden) return;
+    clearAnnotations();
+    if (sq < 0 || (!canMoveNow() && !canPremove())) return;
+    e.preventDefault();
+    if (selected >= 0 && targetSqs.has(sq)) {
+      tryMove(selected, sq, true);
+      return;
+    }
+    if (!isOwnPiece(sq)) {
+      if (canPremove()) clearPremoves();
+      else select(-1);
+      return;
+    }
+    const wasSelected = selected === sq;
+    select(sq);
+    drag = { from: sq, startX: e.clientX, startY: e.clientY, ghost: null, wasSelected, pointerId: e.pointerId };
+    try {
+      boardEl.setPointerCapture(e.pointerId);
+    } catch (_) {
+      /* capture is a nicety */
+    }
+  });
+
+  boardEl.addEventListener("pointermove", (e) => {
+    if (rightDrag && e.pointerId === rightDrag.pointerId) {
+      const to = squareFromPoint(e.clientX, e.clientY);
+      if (to !== rightDrag.to) {
+        rightDrag.to = to;
+        renderArrows();
+      }
+      return;
+    }
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.ghost) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 5) return;
+      const src = squareEls[drag.from].querySelector(".chess-piece");
+      if (!src) return;
+      const size = squareEls[drag.from].getBoundingClientRect().width;
+      const ghost = document.createElement("div");
+      ghost.className = "chess-drag " + (src.classList.contains("is-w") ? "is-w" : "is-b");
+      ghost.style.width = ghost.style.height = size + "px";
+      ghost.style.fontSize = size * 0.82 + "px";
+      ghost.textContent = src.textContent;
+      document.body.appendChild(ghost);
+      src.classList.add("is-dragging-source");
+      drag.ghost = ghost;
+    }
+    drag.ghost.style.left = e.clientX + "px";
+    drag.ghost.style.top = e.clientY + "px";
+    setHover(squareFromPoint(e.clientX, e.clientY));
+  });
+
+  boardEl.addEventListener("pointerup", (e) => {
+    if (rightDrag && e.pointerId === rightDrag.pointerId) {
+      finishRightDrag(squareFromPoint(e.clientX, e.clientY));
+      return;
+    }
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    const dest = d.ghost ? squareFromPoint(e.clientX, e.clientY) : -1;
+    endDrag();
+    if (d.ghost) {
+      if (dest >= 0 && dest !== d.from && targetSqs.has(dest)) tryMove(d.from, dest, false);
+      else renderBoard(false);
+      return;
+    }
+    if (d.wasSelected) select(-1); // a second click on the selected piece puts it down
+  });
+
+  boardEl.addEventListener("pointercancel", () => {
+    endDrag();
+    rightDrag = null;
+    renderBoard(false);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !screens.game.hidden) {
+      clearPremoves();
+      clearAnnotations();
+    }
+  });
+
+  function tryMove(from, to, animate) {
+    if (!canMoveNow()) {
+      if (canPremove()) {
+        premoves.push({ from, to });
+        selected = -1;
+        targets = [];
+        targetSqs = new Set();
+        renderBoard(false);
+      }
+      return;
+    }
+    const candidates = targets.filter((m) => Chess.moveFrom(m) === from && Chess.moveTo(m) === to);
+    if (!candidates.length) return;
+    if (candidates.length === 1) {
+      playerMove(candidates[0], animate);
+      return;
+    }
+    // A promotion: one candidate per piece.
+    const box = promotionEl.querySelector(".chess-promotion-pieces");
+    box.textContent = "";
+    for (const type of [Chess.QUEEN, Chess.ROOK, Chess.BISHOP, Chess.KNIGHT]) {
+      const m = candidates.find((c) => Chess.movePromo(c) === type);
+      if (!m) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chess-piece-choice is-" + myColor;
+      b.textContent = GLYPH[TYPE_CHAR[type]];
+      b.style.color = myColor === "w" ? "#fbfbfb" : "#1c1c1c";
+      b.style.textShadow = myColor === "w" ? "-1px -1px 0 #1a1a1a,1px -1px 0 #1a1a1a,-1px 1px 0 #1a1a1a,1px 1px 0 #1a1a1a" : "";
+      b.addEventListener("click", () => {
+        promotionEl.hidden = true;
+        playerMove(m, animate);
+      });
+      box.appendChild(b);
+    }
+    promotionEl.hidden = false;
+  }
+
+  promotionEl.addEventListener("click", (e) => {
+    if (e.target === promotionEl) {
+      promotionEl.hidden = true;
+      select(-1);
+    }
+  });
+
+  // Plays a legal move on the local board. Returns the SAN.
+  function applyLocal(m) {
+    const san = pos.san(m);
+    const capture = !!(Chess.moveFlags(m) & Chess.FLAG_CAPTURE);
+    pos.makeMove(m);
+    moves.push(Chess.moveToUci(m));
+    sans.push(san);
+    playSound(capture ? SOUND_CAPTURE : SOUND_MOVE);
+    return san;
+  }
+
+  function playerMove(m, animate) {
+    selected = -1;
+    targets = [];
+    targetSqs = new Set();
+    const uci = Chess.moveToUci(m);
+    applyLocal(m);
+    if (mode === "computer") {
+      saveComputerGame();
+      render(animate);
+      if (!checkComputerOver()) computerTurn();
+    } else if (mode === "online") {
+      render(animate);
+      client.send("move", { move: { uci } });
+    }
+  }
+
+  // --- Against the computer ------------------------------------------------------------------
+  function tierOf(l) {
+    const tiers = ($("chess-levels").dataset.tiers || "").split("|");
+    return tiers[Math.min(tiers.length - 1, Math.floor((l - 1) / 2))] || "";
+  }
+
+  function renderSetup() {
+    for (const b of document.querySelectorAll("#chess-levels [data-level]")) {
+      b.setAttribute("aria-checked", String(Number(b.dataset.level) === level));
+    }
+    for (const b of document.querySelectorAll("#chess-colors [data-color]")) {
+      b.setAttribute("aria-checked", String(b.dataset.color === chosenColor));
+    }
+    $("chess-level-value").textContent = String(level);
+    $("chess-level-tier").textContent = "· " + tierOf(level);
+    const best = Number(readJson(STORAGE_BEST)) || 0;
+    const bestEl = $("chess-best-level");
+    bestEl.hidden = !best;
+    if (best) bestEl.textContent = fill(bestEl.dataset.tpl, { level: best });
+    const saved = loadSavedGame();
+    $("chess-resume-computer").hidden = !saved;
+  }
+
+  function loadSavedGame() {
+    const saved = readJson(STORAGE_GAME);
+    if (!saved || !Array.isArray(saved.moves) || !saved.level || (saved.color !== "w" && saved.color !== "b")) return null;
+    const p = Chess.replay(saved.moves);
+    if (!p || p.status()) return null;
+    return saved;
+  }
+
+  function saveComputerGame() {
+    writeJson(STORAGE_GAME, gameOver ? null : { level, color: myColor, moves });
+  }
+
+  function getWorker() {
+    if (worker) return worker;
+    const enc = encodeURIComponent;
+    const src = root.dataset.workerSrc;
+    const url = src + (src.includes("?") ? "&" : "?") + "engine=" + enc(root.dataset.engineSrc) + "&ai=" + enc(root.dataset.aiSrc);
+    worker = new Worker(url);
+    worker.onmessage = (e) => onComputerMove(e.data);
+    worker.onerror = (e) => {
+      // A broken worker must not freeze the game: answer with any legal move instead.
+      console.error("[chess] computer worker failed:", e.message || e);
+      worker = null;
+      const legal = pos.legalMoves();
+      if (legal.length) onComputerMove({ type: "move", id: thinkId, uci: Chess.moveToUci(legal[Math.floor(Math.random() * legal.length)]), ms: 0 });
+    };
+    return worker;
+  }
+
+  function computerTurn() {
+    if (gameOver || sideToMove() === myColor) return;
+    thinking = true;
+    const id = ++thinkId;
+    thinkStartedAt = performance.now();
+    render(false);
+    getWorker().postMessage({ type: "think", id, level, moves: moves.slice() });
+  }
+  let thinkStartedAt = 0;
+
+  function onComputerMove(msg) {
+    if (!msg || msg.type !== "move" || msg.id !== thinkId || mode !== "computer") return;
+    // The quick levels answer in a few milliseconds; a pause makes the reply readable as a move.
+    const minDelay = 350 + Math.random() * 350;
+    const wait = Math.max(0, minDelay - (performance.now() - thinkStartedAt));
+    const id = msg.id;
+    setTimeout(() => {
+      if (id !== thinkId || mode !== "computer" || gameOver) return;
+      thinking = false;
+      const m = msg.uci ? pos.findUci(msg.uci) : 0;
+      if (!m) {
+        render(false);
+        return;
+      }
+      applyLocal(m);
+      saveComputerGame();
+      refreshSelection();
+      render(true);
+      if (!checkComputerOver()) runPremove();
+    }, wait);
+  }
+
+  function checkComputerOver() {
+    const st = pos.status();
+    if (!st) return false;
+    const winner = st.winner == null ? null : colorOfSide(st.winner);
+    finishComputer(winner, st.result);
+    return true;
+  }
+
+  function finishComputer(winner, reason) {
+    gameOver = true;
+    premoves = [];
+    thinking = false;
+    thinkId++;
+    saveComputerGame();
+    let extra = "";
+    if (winner === myColor) {
+      const best = Number(readJson(STORAGE_BEST)) || 0;
+      if (level > best) {
+        writeJson(STORAGE_BEST, level);
+        extra = fill(i18n.newBestLevelTpl, { level });
+      }
+    }
+    showResult(winner == null ? i18n.draw : winner === myColor ? i18n.youWin : i18n.youLose, i18n.reason[reason] || "", extra);
+  }
+
+  function canTakeBack() {
+    if (mode !== "computer" || gameOver) return false;
+    // At least one of the player's own moves must be on the board.
+    const firstMine = myColor === "w" ? 0 : 1;
+    return moves.length > firstMine;
+  }
+
+  btn.takeback.addEventListener("click", () => {
+    if (!canTakeBack()) return;
+    thinkId++; // drop a reply that is still being computed
+    thinking = false;
+    // Back to the position before the player's last move.
+    const mineParity = myColor === "w" ? 0 : 1;
+    let n = moves.length - 1;
+    while (n >= 0 && n % 2 !== mineParity) n--;
+    moves = moves.slice(0, Math.max(0, n));
+    premoves = [];
+    rebuildFromMoves();
+    saveComputerGame();
+    render(false);
+  });
+
+  function rebuildFromMoves() {
+    const p = new Chess.Position();
+    const s = [];
+    for (const u of moves) {
+      const m = p.findUci(u);
+      if (!m) break;
+      s.push(p.san(m));
+      p.makeMove(m);
+    }
+    pos = p;
+    sans = s;
+    moves = moves.slice(0, s.length);
+    selected = -1;
+    targets = [];
+    targetSqs = new Set();
+  }
+
+  function startComputer(saved) {
+    mode = "computer";
+    premoves = [];
+    arrows.clear();
+    marks.clear();
+    gameOver = false;
+    thinking = false;
+    thinkId++;
+    if (saved) {
+      level = saved.level;
+      myColor = saved.color;
+      moves = saved.moves.slice();
+    } else {
+      myColor = chosenColor === "r" ? (Math.random() < 0.5 ? "w" : "b") : chosenColor;
+      moves = [];
+      writeJson(STORAGE_SETTINGS, { level, color: chosenColor });
+    }
+    rebuildFromMoves();
+    orientation = myColor;
+    const opp = myColor === "w" ? "b" : "w";
+    names = { [myColor]: myName, [opp]: fill(i18n.computerTpl, { level }) };
+    avatars = { [myColor]: myAvatar, [opp]: "" };
+    ratings = { w: undefined, b: undefined };
+    clockSnap = null;
+    resultEl.hidden = true;
+    promotionEl.hidden = true;
+    $("chess-opponent-banner").hidden = true;
+    buildSquares();
+    showScreen("game");
+    saveComputerGame();
+    render(false);
+    computerTurn();
+  }
+
+  // --- Online -------------------------------------------------------------------------------------
+  function syncFromServer(state, animate) {
+    serverState = state;
+    const target = state.moves || [];
+    const same = target.length === moves.length && target.every((u, i) => u === moves[i]);
+    const oneMore = !same && target.length === moves.length + 1 && moves.every((u, i) => u === target[i]);
+    if (oneMore) {
+      const m = pos.findUci(target[target.length - 1]);
+      if (m) applyLocal(m);
+      else {
+        moves = target.slice();
+        rebuildFromMoves();
+      }
+    } else if (!same) {
+      moves = target.slice();
+      rebuildFromMoves();
+    }
+    // The server's notation is the record; ours only stood in for the move just played.
+    if (Array.isArray(state.sans) && state.sans.length === moves.length) sans = state.sans.slice();
+    const c = state.clock || {};
+    clockSnap = {
+      remaining: c.remaining || [0, 0],
+      running: c.running,
+      firstMove: !!c.firstMove,
+      recvAt: performance.now(),
+      firstMoveEndsAt: null,
+    };
+    if (c.firstMove && lastDeadline && typeof lastDeadline.at === "number" && typeof state.serverNow === "number") {
+      clockSnap.firstMoveEndsAt = performance.now() + (lastDeadline.at - state.serverNow);
+    }
+    startClockTimer();
+    refreshSelection();
+    render(animate && oneMore);
+    if (premoves.length && !state.result) runPremove();
+  }
+  let lastDeadline = null;
+
+  function enterGame(newMode) {
+    mode = newMode;
+    premoves = [];
+    arrows.clear();
+    marks.clear();
+    gameOver = false;
+    moves = [];
+    rebuildFromMoves();
+    resultEl.hidden = true;
+    promotionEl.hidden = true;
+    $("chess-opponent-banner").hidden = true;
+    buildSquares();
+    showScreen("game");
+  }
+
+  function onlinePanel(which) {
+    const idle = $("chess-online-idle");
+    const queued = $("chess-online-queued");
+    if (idle) idle.hidden = which !== "idle";
+    if (queued) queued.hidden = which !== "queued";
+  }
+
+  function backToSetup() {
+    mode = null;
+    gameOver = false;
+    stopClockTimer();
+    serverState = null;
+    clockSnap = null;
+    onlinePanel("idle");
+    renderSetup();
+    showScreen("setup");
+  }
+
+  function reasonText(reason) {
+    return (reason && i18n.reason[reason]) || "";
+  }
+
+  function finishOnline(msg) {
+    gameOver = true;
+    premoves = [];
+    const reason = msg.reason || (serverState && serverState.result && serverState.result.reason) || "";
+    let title;
+    if (msg.result === "aborted") title = i18n.aborted;
+    else if (msg.result === "draw") title = i18n.draw;
+    else title = msg.winnerSeat === mySeat ? i18n.youWin : i18n.youLose;
+    const extra = typeof msg.ratingDelta === "number" ? fill(i18n.ratingTpl, { delta: (msg.ratingDelta >= 0 ? "+" : "") + msg.ratingDelta }) : "";
+    showResult(title, reasonText(reason), extra);
+  }
+
+  function showResult(title, reason, extra) {
+    playSound(SOUND_END);
+    $("chess-result-title").textContent = title;
+    $("chess-result-reason").textContent = reason;
+    $("chess-result-extra").textContent = extra || "";
+    resultEl.hidden = false;
+    setStatus("", false);
+    render(false);
+    renderClocks();
+  }
+
+  function setupOnline() {
+    if (!wsPath || !window.createQuickMatchClient) return;
+    client = window.createQuickMatchClient(wsPath);
+    if (!embedRoom) {
+      window.wireQuickMatchQueueDisplay(client, { countEl: $("chess-queue-count"), timeEl: $("chess-queue-time") });
+      window.wireQuickMatchLobby(client);
+      window.wireQuickMatchReadyCheck(client);
+      window.wireQuickMatchSpectating(client, {
+        badgeEl: $("chess-spectating-badge"),
+        stopBtn: $("chess-stop-watching-btn"),
+        onExit: () => {
+          if (mode === "spectate") backToSetup();
+        },
+      });
+    }
+    window.wireQuickMatchSpectatorCluster(client);
+
+    client.on("matched", (msg) => {
+      mySeat = msg.youAreSeat;
+      myColor = mySeat === 0 ? "w" : "b";
+      orientation = myColor;
+      const opp = myColor === "w" ? "b" : "w";
+      names = { [myColor]: myName, [opp]: (msg.opponent && msg.opponent.displayName) || "" };
+      avatars = { [myColor]: myAvatar, [opp]: "" };
+      ratings = { w: undefined, b: undefined };
+      lastDeadline = msg.deadline || null;
+      enterGame("online");
+      render(false);
+    });
+
+    client.on("state", (msg) => {
+      lastDeadline = msg.deadline || null;
+      if (msg.spectating && mode !== "spectate") {
+        mySeat = -1;
+        myColor = null;
+        orientation = "w";
+        const players = msg.players || [];
+        names = { w: (players[0] && players[0].displayName) || "", b: (players[1] && players[1].displayName) || "" };
+        avatars = { w: "", b: "" };
+        ratings = { w: undefined, b: undefined };
+        enterGame("spectate");
+      }
+      if (mode !== "online" && mode !== "spectate") return;
+      syncFromServer(msg.state, true);
+    });
+
+    // Seat 0 is white. Arrives a moment after the game starts (the server looks the profiles up).
+    client.on("playersInfo", (msg) => {
+      if ((mode !== "online" && mode !== "spectate") || !Array.isArray(msg.players)) return;
+      msg.players.forEach((p, seat) => {
+        const color = seat === 0 ? "w" : "b";
+        if (!p) return;
+        if (p.displayName) names[color] = p.displayName;
+        avatars[color] = typeof p.avatarUrl === "string" && /^https:\/\//.test(p.avatarUrl) ? p.avatarUrl : "";
+        ratings[color] = typeof p.rating === "number" ? p.rating : null;
+      });
+      renderPlayers();
+    });
+
+    client.on("gameOver", (msg) => {
+      if (mode !== "online") return;
+      // The new ratings, so the bars agree with the result. A two-player game is zero-sum, and a
+      // first rated game starts from the hidden 300 (realtime/durakElo.js's DEFAULT_RATING).
+      if (typeof msg.ratingDelta === "number") {
+        const opp = myColor === "w" ? "b" : "w";
+        if (ratings[myColor] !== undefined) ratings[myColor] = (ratings[myColor] == null ? 300 : ratings[myColor]) + msg.ratingDelta;
+        if (ratings[opp] !== undefined) ratings[opp] = (ratings[opp] == null ? 300 : ratings[opp]) - msg.ratingDelta;
+      }
+      finishOnline(msg);
+    });
+
+    client.on("error", (msg) => {
+      const e = msg && msg.error;
+      // A move the server refused (late, or our picture was stale): back to its state.
+      if (mode === "online" && serverState && (e === "illegal-move" || e === "not-your-turn" || e === "game-over")) {
+        syncFromServer(serverState, false);
+      }
+      if (e) console.warn("[chess] server:", e);
+    });
+
+    client.on("opponentDisconnected", () => {
+      $("chess-opponent-banner").hidden = false;
+    });
+    client.on("opponentReconnected", () => {
+      $("chess-opponent-banner").hidden = true;
+    });
+
+    if (!embedRoom) {
+      client.on("queued", () => onlinePanel("queued"));
+      client.on("matchCancelled", () => onlinePanel("idle"));
+      $("chess-queue-button").addEventListener("click", () => {
+        onlinePanel("queued");
+        client.send("queue");
+      });
+      $("chess-cancel-queue").addEventListener("click", () => {
+        client.send("cancelQueue");
+        onlinePanel("idle");
+      });
+    } else {
+      window.wireQuickMatchEmbeddedSpectator(client, { roomId: embedRoom });
+    }
+    client.connect();
+  }
+
+  // --- Buttons ------------------------------------------------------------------------------------
+  btn.flip.addEventListener("click", () => {
+    orientation = orientation === "w" ? "b" : "w";
+    buildSquares();
+    render(false);
+  });
+
+  btn.resign.addEventListener("click", () => {
+    if (gameOver || !window.confirm(btn.resign.dataset.confirm)) return;
+    if (mode === "computer") finishComputer(myColor === "w" ? "b" : "w", "resign");
+    else if (mode === "online") client.send("resign");
+  });
+
+  btn.offerDraw.addEventListener("click", () => {
+    if (mode === "online" && !gameOver) client.send("move", { move: { action: "offerDraw" } });
+  });
+  $("chess-accept-draw").addEventListener("click", () => {
+    if (mode === "online") client.send("move", { move: { action: "offerDraw" } });
+  });
+  $("chess-decline-draw").addEventListener("click", () => {
+    if (mode === "online") client.send("move", { move: { action: "declineDraw" } });
+  });
+
+  btn.playAgain.addEventListener("click", () => {
+    if (mode === "computer") {
+      writeJson(STORAGE_GAME, null);
+      startComputer(null);
+    } else if (mode === "online" && client) {
+      backToSetup();
+      onlinePanel("queued");
+      client.send("queue");
+    } else backToSetup();
+  });
+  btn.toMenu.addEventListener("click", backToSetup);
+
+  for (const b of document.querySelectorAll("#chess-levels [data-level]")) {
+    b.addEventListener("click", () => {
+      level = Number(b.dataset.level);
+      renderSetup();
+    });
+  }
+  for (const b of document.querySelectorAll("#chess-colors [data-color]")) {
+    b.addEventListener("click", () => {
+      chosenColor = b.dataset.color;
+      renderSetup();
+    });
+  }
+  $("chess-start-computer").addEventListener("click", () => startComputer(null));
+  $("chess-resume-computer").addEventListener("click", () => {
+    const saved = loadSavedGame();
+    if (saved) startComputer(saved);
+  });
+
+  // --- Boot ---------------------------------------------------------------------------------------
+  const settings = readJson(STORAGE_SETTINGS);
+  if (settings) {
+    if (settings.level >= 1 && settings.level <= 10) level = settings.level | 0;
+    if (["w", "b", "r"].includes(settings.color)) chosenColor = settings.color;
+  }
+  buildSquares();
+  if (embedRoom) {
+    showScreen("game");
+    btn.flip.hidden = false;
+  } else {
+    renderSetup();
+    showScreen("setup");
+  }
+  setupOnline();
+})();

@@ -49,6 +49,9 @@ const GAME_CLOUD_CLIMBER = "cloud-climber";
 const GAME_BATTLESHIP = "battleship";
 const GAME_PONG = "pong";
 const GAME_CONNECT_FOUR = "connect-four";
+// Online chess is rated the same way (realtime/quickMatchManager.js + lib/chessMatch.js); games
+// against the computer run in the browser and never reach the server.
+const GAME_CHESS = "chess";
 // Durak's leaderboard ranks online (multiplayer) Elo rating only - a
 // vs-computer win never reaches the server at all (see
 // public/js/games/durak.js). realtime/durakRoomManager.js's finalizeGame
@@ -232,6 +235,17 @@ router.get("/games/connect-four", requireLogin, async (req, res, next) => {
   try {
     const leaderboard = await buildLeaderboard(GAME_CONNECT_FOUR, req.user.userId);
     res.render("gameConnectFour", { leaderboard, embedWatch: watchRoomParam(req) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// /games/chess holds both the game against the computer and online play, like Durak - open to
+// every visitor; the online half needs a login and shows a link to it otherwise.
+router.get("/games/chess", async (req, res, next) => {
+  try {
+    const leaderboard = await buildLeaderboard(GAME_CHESS, req.user ? req.user.userId : null);
+    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req) });
   } catch (err) {
     next(err);
   }

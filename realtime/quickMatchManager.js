@@ -27,6 +27,7 @@
 const crypto = require("crypto");
 const gameScoresRepo = require("../db/gameScoresRepo");
 const gameSessionStatsRepo = require("../db/gameSessionStatsRepo");
+const profileCacheRepo = require("../db/profileCacheRepo");
 const durakElo = require("./durakElo");
 const liveMatchRegistry = require("./liveMatchRegistry");
 const { createSimpleLimiter } = require("../middleware/rateLimiters");
@@ -54,7 +55,11 @@ function sendError(ws, error) {
   safeSend(ws, { type: "error", error });
 }
 
-// config: { game, rated, mode: "turn-based"|"tick", engine, tickMs?, disconnectGraceMs? }
+// config: { game, rated, mode: "turn-based"|"tick", engine, tickMs?, disconnectGraceMs?, playerInfo? }
+//
+// playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
+// to the players and the spectators, for a page that draws them next to the board (chess). Off by
+// default: it costs a profile lookup per game, which may reach Helix.
 //
 // engine interface (see lib/*Engine.js for each game's implementation):
 //   createInitialState() -> state
@@ -64,6 +69,7 @@ function sendError(ws, error) {
 //   tick only:       applyInput(state, seat, input); step(state, dtMs)
 function createQuickMatchManager(config) {
   const { game, rated, mode, engine } = config;
+  const playerInfo = !!config.playerInfo;
   const tickMs = config.tickMs || 33;
   const disconnectGraceMs = config.disconnectGraceMs != null ? config.disconnectGraceMs : mode === "tick" ? 10 * 1000 : 20 * 1000;
 
@@ -206,6 +212,7 @@ function createQuickMatchManager(config) {
       ws,
       Object.assign({ type: mode === "tick" ? "tick" : "state", deadline: deadlinePayload(room) }, spectatorPayloadFor(room))
     );
+    if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
     broadcastLobby();
   }
 
@@ -258,7 +265,9 @@ function createQuickMatchManager(config) {
       room.deadlineAt = null;
       return;
     }
-    const ms = engine.deadlineMsForTag(tag);
+    // The state rides along for an engine whose deadline depends on more than the phase (chess:
+    // the remaining time of the side to move) - phase-only engines ignore it.
+    const ms = engine.deadlineMsForTag(tag, room.state);
     room.deadlineAt = Date.now() + ms;
     room.deadlineTimer = setTimeout(() => onDeadlineFired(room), ms);
     room.deadlineTimer.unref();
@@ -273,7 +282,7 @@ function createQuickMatchManager(config) {
     refreshDeadline(room);
     broadcastState(room);
     const over = res.gameOver || engine.checkGameOver(room.state);
-    if (over) finishGame(room, over.draw ? null : over.winnerSeat, !!over.draw);
+    if (over) finishGame(room, over.draw ? null : over.winnerSeat, !!over.draw, over);
   }
 
   function startTick(room) {
@@ -348,6 +357,35 @@ function createQuickMatchManager(config) {
     return room;
   }
 
+  // Avatars from the profile cache, ratings as stored - a player who has never finished a rated
+  // game has none (null), so the page can call them new instead of showing the hidden default.
+  async function loadPlayersInfo(room) {
+    const ids = room.players.map((p) => p.userId);
+    try {
+      const [ratings, profiles] = await Promise.all([
+        rated ? gameScoresRepo.getRawRatings(game, ids) : Promise.resolve(new Map()),
+        profileCacheRepo.getOrFetchProfiles(ids),
+      ]);
+      room.playersInfo = room.players.map((p) => {
+        const profile = profiles.get(String(p.userId));
+        const rating = ratings.get(String(p.userId));
+        return {
+          displayName: p.meta.displayName,
+          login: p.meta.login,
+          avatarUrl: (profile && profile.avatarUrl) || p.meta.avatarUrl || null,
+          rating: typeof rating === "number" ? rating : null,
+        };
+      });
+    } catch (err) {
+      console.error(`[quickMatchManager:${game}] failed to load player info:`, err);
+      return;
+    }
+    if (room.status !== "playing") return;
+    const payload = { type: "playersInfo", players: room.playersInfo };
+    for (const p of room.players) safeSend(p.ws, payload);
+    for (const ws of room.spectators.keys()) safeSend(ws, payload);
+  }
+
   function broadcastReadyCheck(room) {
     if (!room.readyCheck) return;
     for (const p of room.players) {
@@ -399,6 +437,7 @@ function createQuickMatchManager(config) {
     broadcastState(room);
     if (mode === "tick") startTick(room);
     broadcastLobby(); // room just entered playingRooms
+    if (playerInfo) loadPlayersInfo(room);
   }
 
   function resolveReadyCheckTimeout(room) {
@@ -471,7 +510,7 @@ function createQuickMatchManager(config) {
     refreshDeadline(room); // a move may have advanced the phase (placement -> battle)
     broadcastState(room);
     const over = engine.checkGameOver(room.state);
-    if (over) finishGame(room, over.draw ? null : over.winnerSeat, !!over.draw);
+    if (over) finishGame(room, over.draw ? null : over.winnerSeat, !!over.draw, over);
   }
 
   function handleInput(ws, meta, input) {
@@ -488,17 +527,23 @@ function createQuickMatchManager(config) {
     if (!room || room.status !== "playing") return;
     const player = findSelf(room, meta);
     if (!player) return;
-    finishGame(room, otherSeat(player.seat), false);
+    finishGame(room, otherSeat(player.seat), false, { reason: "resign" });
   }
 
-  async function finishGame(room, winnerSeat, isDraw) {
+  // `outcome` is what the engine's checkGameOver returned (or the manager's own reason for a
+  // resignation/forfeit): its `reason` is passed on to the players so a page can say how the game
+  // ended, and `aborted` (chess: a first move never came) ends the game with no rating change and
+  // no play counted - a game that never started has nobody to reward.
+  async function finishGame(room, winnerSeat, isDraw, outcome) {
     if (room.status !== "playing") return;
     room.status = "finished";
     pauseTick(room);
     clearDeadline(room);
+    const aborted = !!(outcome && outcome.aborted);
+    const reason = outcome && typeof outcome.reason === "string" ? outcome.reason : null;
 
     let deltas = null;
-    if (rated) {
+    if (rated && !aborted) {
       try {
         const ratings = await room.preGameRatingsPromise;
         const entries = room.players.map((p) => ({
@@ -516,15 +561,22 @@ function createQuickMatchManager(config) {
     }
 
     for (let i = 0; i < room.players.length; i++) {
-      const payload = { type: "gameOver", result: isDraw ? "draw" : "decided", winnerSeat: isDraw ? null : winnerSeat };
+      const payload = {
+        type: "gameOver",
+        result: aborted ? "aborted" : isDraw ? "draw" : "decided",
+        winnerSeat: isDraw || aborted ? null : winnerSeat,
+      };
+      if (reason) payload.reason = reason;
       if (deltas) payload.ratingDelta = deltas[i];
       safeSend(room.players[i].ws, payload);
     }
 
-    try {
-      await gameSessionStatsRepo.recordPlay(game);
-    } catch (err) {
-      console.error(`[quickMatchManager:${game}] failed to record play:`, err);
+    if (!aborted) {
+      try {
+        await gameSessionStatsRepo.recordPlay(game);
+      } catch (err) {
+        console.error(`[quickMatchManager:${game}] failed to record play:`, err);
+      }
     }
 
     cleanupRoom(room);
@@ -617,13 +669,20 @@ function createQuickMatchManager(config) {
 
     player.disconnectTimer = setTimeout(() => {
       if (player.connected) return; // reconnected before the timer fired
-      finishGame(room, otherSeat(player.seat), false);
+      finishGame(room, otherSeat(player.seat), false, { reason: "disconnect" });
     }, disconnectGraceMs);
     player.disconnectTimer.unref();
   }
 
   function handleConnection(ws, user) {
-    const meta = { userId: String(user.userId), login: user.login, displayName: user.displayName, roomId: null, watchRoomId: null };
+    const meta = {
+      userId: String(user.userId),
+      login: user.login,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl || null,
+      roomId: null,
+      watchRoomId: null,
+    };
     ws.on("message", (raw) => onMessage(ws, meta, raw));
     ws.on("close", () => onClose(ws, meta));
 
@@ -657,6 +716,7 @@ function createQuickMatchManager(config) {
           deadline: deadlinePayload(room),
           spectatorCount: room.spectators.size,
         });
+        if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
         broadcastLobby();
         return;
       }

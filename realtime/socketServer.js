@@ -16,6 +16,7 @@ const donationMediaManager = require("./donationMediaManager");
 const battleshipEngine = require("../lib/battleshipEngine");
 const pongEngine = require("../lib/pongEngine");
 const connectFourEngine = require("../lib/connectFourEngine");
+const chessMatch = require("../lib/chessMatch");
 
 const HEARTBEAT_MS = 30 * 1000;
 
@@ -37,6 +38,12 @@ function buildHandlers() {
   handlers.set(
     "/ws/connect-four",
     createQuickMatchManager({ game: "connect-four", rated: true, mode: "turn-based", engine: connectFourEngine })
+  );
+  // Chess runs on a real clock, so a dropped player keeps losing time while away; the grace
+  // before a forfeit is longer than the other games' because a reconnect mid-think is normal.
+  handlers.set(
+    "/ws/chess",
+    createQuickMatchManager({ game: "chess", rated: true, mode: "turn-based", engine: chessMatch, disconnectGraceMs: 60 * 1000, playerInfo: true })
   );
   // The cross-game spectator hub feed (directory only, no game state) backing
   // the /games/watch page - see realtime/spectatorHubManager.js. Every quick-

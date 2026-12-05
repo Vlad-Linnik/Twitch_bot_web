@@ -18,6 +18,7 @@
     battleship: "/games/battleship",
     pong: "/games/pong",
     "connect-four": "/games/connect-four",
+    chess: "/games/chess",
     "sunduchki-multiplayer": "/games/sunduchki",
   };
 

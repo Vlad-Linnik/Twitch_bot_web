@@ -107,7 +107,7 @@ async function categoryLinks(channel, names, permission) {
 // durakElo.js, quickMatchManager), the offline Durak a count of wins, every other game its record -
 // three different things that must not share a caption. Online Durak shares its catalog card with
 // the offline one, so it gets a name of its own.
-const RATING_GAMES = new Set(["durak-multiplayer", "battleship", "pong", "connect-four", "sunduchki-multiplayer", "backgammon"]);
+const RATING_GAMES = new Set(["durak-multiplayer", "battleship", "pong", "connect-four", "chess", "sunduchki-multiplayer", "backgammon"]);
 function siteGameMeta(gameId) {
   const id = String(gameId);
   if (id === "durak-multiplayer") return { unit: "rating", titleKey: "recap.siteGames.durakOnline" };
