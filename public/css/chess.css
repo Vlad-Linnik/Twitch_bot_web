@@ -1,6 +1,11 @@
 /* /games/chess (views/gameChess.ejs, public/js/games/chess.js). Its own file, like tile-fit.css:
    nothing here is used by any other page. */
 
+/* A class that sets display would otherwise beat the hidden attribute. */
+#chess-root [hidden] {
+  display: none !important;
+}
+
 /* --- Setup ----------------------------------------------------------------------------------- */
 .chess-level-btn,
 .chess-color-btn {
@@ -39,6 +44,100 @@
 .chess-color-swatch-b { background: #171717; }
 .chess-color-swatch-r { background: linear-gradient(90deg, #f5f5f5 50%, #171717 50%); }
 
+/* --- Menu (the side panel while the board is in free play) ---------------------------------- */
+.chess-menu {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.chess-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+/* The two ways to play: equal blocks - stacked and sharing the panel's height beside the board,
+   side by side under it on a narrow screen. */
+.chess-menu-home {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr 1fr;
+}
+@media (min-width: 900px) {
+  .chess-menu-home {
+    flex: 1 1 auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    max-height: 28rem;
+  }
+}
+.chess-menu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 9rem;
+  padding: 1.1rem 1.25rem;
+  text-align: left;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(64 64 64);
+  background: linear-gradient(160deg, rgb(38 38 38), rgb(23 23 23));
+  transition: border-color 0.15s, transform 0.15s, background-color 0.15s;
+}
+.chess-menu-card:hover {
+  border-color: rgb(168 85 247);
+  transform: translateY(-1px);
+}
+.chess-menu-card-icon {
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans", "Apple Symbols", serif;
+  font-size: 2.4rem;
+  line-height: 1;
+  color: #fbfbfb;
+  text-shadow: -1px -1px 0 #1a1a1a, 1px -1px 0 #1a1a1a, -1px 1px 0 #1a1a1a, 1px 1px 0 #1a1a1a;
+  font-variant-emoji: text;
+}
+.chess-menu-card-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: rgb(245 245 245);
+}
+.chess-menu-card-sub {
+  font-size: 0.85rem;
+  color: rgb(163 163 163);
+}
+.chess-menu-card-stat {
+  font-size: 0.85rem;
+  color: rgb(216 180 254);
+}
+.chess-menu-card-stat b {
+  font-variant-numeric: tabular-nums;
+}
+.chess-menu-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+  color: rgb(192 132 252);
+}
+.chess-menu-back:hover { color: rgb(216 180 254); }
+.chess-menu-foot {
+  margin-top: auto;
+  padding-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+/* Free play has no players: the bars keep their height (the board must not jump when a game
+   starts) but show nothing. */
+.chess-player.is-empty > * {
+  visibility: hidden;
+}
+
 /* --- Layout ---------------------------------------------------------------------------------- */
 /* While a game is on, the page is the game: the title and the leaderboard step aside, the page
    widens, and public/js/games/chess.js's fitBoard() sizes the board so that it and both player
@@ -71,6 +170,15 @@ html.chess-fullscreen footer {
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+  }
+  .chess-side > .chess-menu,
+  .chess-side > .chess-play {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .chess-play {
+    display: flex;
+    flex-direction: column;
     padding-top: 2.5rem;
   }
   .chess-side .chess-moves {

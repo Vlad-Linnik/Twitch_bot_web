@@ -18,6 +18,9 @@
   const wsPath = root.dataset.wsPath || "";
   const myName = root.dataset.me || i18n.you;
   const myAvatar = root.dataset.meAvatar || "";
+  // The visitor's online rating for the menu: a number, null before the first rated game, or
+  // undefined when not logged in. Kept up to date after each online game.
+  let myRating = root.dataset.myRating === "" ? undefined : root.dataset.myRating === "new" ? null : Number(root.dataset.myRating);
 
   // Solid glyphs for both colours (the CSS fills and outlines them), each followed by U+FE0E so
   // no platform swaps the pawn for its emoji.
@@ -31,7 +34,10 @@
   const STORAGE_BEST = "chess.computer.bestLevel.v1";
 
   const $ = (id) => document.getElementById(id);
-  const screens = { setup: $("chess-screen-setup"), game: $("chess-screen-game") };
+  // The board is always there; beside it the side panel shows the menu (with the board in free
+  // play) or the game.
+  const panels = { setup: $("chess-menu"), game: $("chess-play") };
+  const gameSection = $("chess-screen-game");
   const boardEl = $("chess-board");
   const statusEl = $("chess-status");
   const movesEl = $("chess-moves");
@@ -124,23 +130,21 @@
   }
 
   function showScreen(name) {
-    for (const key of Object.keys(screens)) screens[key].hidden = key !== name;
-    const playing = name === "game";
-    const main = $("chess-main");
-    // Not inside the spectator hub's iframe: there is no nav to clear and no page around it.
-    if (main && !embedRoom) main.classList.toggle("is-playing", playing);
-    for (const id of ["chess-title-row", "chess-leaderboard"]) {
-      const el = $(id);
-      if (el) el.hidden = playing;
-    }
-    if (playing) {
-      window.scrollTo(0, 0);
-      requestAnimationFrame(fitBoard);
-    } else {
-      document.documentElement.classList.remove("chess-fullscreen");
-      const col = boardEl.closest(".chess-board-col");
-      if (col) col.style.width = "";
-    }
+    panels.setup.hidden = name !== "setup";
+    panels.game.hidden = name !== "game";
+    window.scrollTo(0, 0);
+    requestAnimationFrame(fitBoard);
+  }
+
+  // Which part of the menu is open: the two blocks, the bot's settings, or online play.
+  function menuView(name) {
+    $("chess-menu-home").hidden = name !== "home";
+    $("chess-menu-bot").hidden = name !== "bot";
+    $("chess-menu-online").hidden = name !== "online";
+  }
+
+  function inMenu() {
+    return mode === "sandbox";
   }
 
   // The board takes the largest square that leaves both player bars inside the window, and on a
@@ -150,12 +154,11 @@
   const WIDE = window.matchMedia("(min-width: 900px)");
   const SIDE_MIN = 240;
   function fitBoard() {
-    if (screens.game.hidden) return;
     const col = boardEl.closest(".chess-board-col");
     const side = document.querySelector(".chess-side");
     const wide = WIDE.matches;
     document.documentElement.classList.toggle("chess-fullscreen", wide);
-    const section = screens.game;
+    const section = gameSection;
     const gap = parseFloat(getComputedStyle(section).columnGap) || 16;
     const maxW = wide ? section.clientWidth - SIDE_MIN - gap : section.clientWidth;
     const barsH = bars.top.offsetHeight + bars.bottom.offsetHeight;
@@ -318,6 +321,7 @@
       [bars.top, topColor],
     ]) {
       bar.dataset.color = color;
+      bar.classList.toggle("is-empty", !names[color]);
       bar.querySelector(".chess-player-name").textContent = names[color] || "";
       const img = bar.querySelector(".chess-player-avatar");
       if (avatars[color]) {
@@ -445,6 +449,7 @@
   // --- Input ------------------------------------------------------------------------------------
   function canMoveNow() {
     if (gameOver || mode === "spectate" || !mode) return false;
+    if (mode === "sandbox") return true;
     if (mode === "online" && serverState && serverState.result) return false;
     if (sideToMove() !== myColor) return false;
     if (mode === "computer" && thinking) return false;
@@ -786,7 +791,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !screens.game.hidden) {
+    if (e.key === "Escape") {
       clearPremoves();
       clearAnnotations();
     }
@@ -861,6 +866,11 @@
     } else if (mode === "online") {
       render(animate);
       client.send("move", { move: { uci } });
+    } else if (mode === "sandbox") {
+      // Free play: whoever is to move next is "the player".
+      myColor = sideToMove();
+      $("chess-sandbox-reset").hidden = false;
+      render(animate);
     }
   }
 
@@ -885,6 +895,8 @@
     if (best) bestEl.textContent = fill(bestEl.dataset.tpl, { level: best });
     const saved = loadSavedGame();
     $("chess-resume-computer").hidden = !saved;
+    const ratingEl = $("chess-my-rating");
+    if (ratingEl) ratingEl.textContent = myRating === null ? ratingEl.dataset.new : String(myRating);
   }
 
   function loadSavedGame() {
@@ -1122,7 +1134,10 @@
       $("chess-invite-link").value = inviteLink;
       const terms = $("chess-invite-waiting-terms");
       terms.textContent = msg.rated ? terms.dataset.rated : terms.dataset.unrated;
-      if (!mode) onlinePanel("invite");
+      if (inMenu()) {
+        onlinePanel("invite");
+        menuView("online");
+      }
     });
     // Somebody took the link (the server dropped the invite as it paired us): it is spent.
     client.on("matchFound", () => {
@@ -1130,7 +1145,7 @@
     });
     client.on("inviteClosed", () => {
       inviteLink = "";
-      if (!mode) onlinePanel("idle");
+      if (inMenu()) onlinePanel("idle");
     });
     $("chess-invite-create").addEventListener("click", () => {
       client.send("createInvite", { rated: $("chess-invite-rated").checked });
@@ -1171,7 +1186,7 @@
       }
     };
     client.on("_open", () => {
-      if (!inviteCard.hidden && !mode) client.send("peekInvite", { code });
+      if (!inviteCard.hidden && inMenu()) client.send("peekInvite", { code });
     });
     client.on("invite", (msg) => {
       if (msg.code !== code) return;
@@ -1215,15 +1230,35 @@
     });
   }
 
+  // The menu: the board back at the start, free for either side to move.
   function backToSetup() {
-    mode = null;
+    mode = "sandbox";
     gameOver = false;
+    thinking = false;
+    thinkId++;
     stopClockTimer();
     serverState = null;
     clockSnap = null;
+    premoves = [];
+    arrows.clear();
+    marks.clear();
+    moves = [];
+    rebuildFromMoves();
+    orientation = "w";
+    myColor = "w";
+    names = { w: "", b: "" };
+    avatars = { w: "", b: "" };
+    ratings = { w: undefined, b: undefined };
+    resultEl.hidden = true;
+    promotionEl.hidden = true;
+    $("chess-opponent-banner").hidden = true;
+    $("chess-sandbox-reset").hidden = true;
     onlinePanel(inviteLink ? "invite" : "idle");
+    menuView(inviteLink ? "online" : "home");
     renderSetup();
+    buildSquares();
     showScreen("setup");
+    render(false);
   }
 
   function reasonText(reason) {
@@ -1321,6 +1356,7 @@
         const opp = myColor === "w" ? "b" : "w";
         if (ratings[myColor] !== undefined) ratings[myColor] = (ratings[myColor] == null ? 300 : ratings[myColor]) + msg.ratingDelta;
         if (ratings[opp] !== undefined) ratings[opp] = (ratings[opp] == null ? 300 : ratings[opp]) - msg.ratingDelta;
+        myRating = (myRating == null ? 300 : myRating) + msg.ratingDelta;
       }
       finishOnline(msg);
     });
@@ -1388,6 +1424,7 @@
       startComputer(null);
     } else if (mode === "online" && client) {
       backToSetup();
+      menuView("online");
       onlinePanel("queued");
       client.send("queue");
     } else backToSetup();
@@ -1407,6 +1444,20 @@
     });
   }
   $("chess-start-computer").addEventListener("click", () => startComputer(null));
+  $("chess-open-online").addEventListener("click", () => menuView("online"));
+  $("chess-open-bot").addEventListener("click", () => menuView("bot"));
+  for (const b of document.querySelectorAll("[data-menu-back]")) b.addEventListener("click", () => menuView("home"));
+  // Back to the starting position, without leaving whichever part of the menu is open.
+  $("chess-sandbox-reset").addEventListener("click", () => {
+    if (mode !== "sandbox") return;
+    moves = [];
+    rebuildFromMoves();
+    premoves = [];
+    myColor = "w";
+    clearAnnotations();
+    $("chess-sandbox-reset").hidden = true;
+    render(false);
+  });
   $("chess-resume-computer").addEventListener("click", () => {
     const saved = loadSavedGame();
     if (saved) startComputer(saved);
@@ -1423,8 +1474,7 @@
     showScreen("game");
     btn.flip.hidden = false;
   } else {
-    renderSetup();
-    showScreen("setup");
+    backToSetup();
   }
   setupOnline();
 })();
