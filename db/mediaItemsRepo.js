@@ -223,12 +223,6 @@ async function setImdbRatings(ratings, fetchedAt = new Date()) {
   return result.modifiedCount;
 }
 
-// Every distinct Steam app id on any game card - the set the daily review pass asks Steam about.
-async function distinctSteamAppIds() {
-  const col = await ensureInitialized();
-  return col.distinct("external.steamAppId", { kind: "game", "external.steamAppId": { $type: "number" } });
-}
-
 // Game cards with a Steam app whose genres/tags were never fetched (lib/steamGameInfo.js): no
 // block at all, or a block without `tags` - one written before tags existed, or one that came from
 // the Twitch pick, which carries no Steam data.
@@ -272,18 +266,24 @@ async function setExternalRatings(source, field, ratings, fetchedAt = new Date()
   return result.modifiedCount;
 }
 
+// Takes one source's outside rating off every card that has it; returns how many changed.
+async function clearExternalRatings(source) {
+  const col = await ensureInitialized();
+  const result = await col.updateMany({ "ratings.external.source": source }, { $set: { "ratings.external": null } });
+  return result.modifiedCount;
+}
+
 // /admin/media's counters.
 async function sourceStats() {
   const col = await ensureInitialized();
-  const [total, withImdb, withRating, games, withSteam, withSteamRating] = await Promise.all([
+  const [total, withImdb, withRating, games, withSteam] = await Promise.all([
     col.countDocuments({}),
     col.countDocuments({ "external.imdbId": { $type: "string" } }),
     col.countDocuments({ "ratings.external.source": "imdb" }),
     col.countDocuments({ kind: "game" }),
     col.countDocuments({ kind: "game", "external.steamAppId": { $type: "number" } }),
-    col.countDocuments({ "ratings.external.source": "steam" }),
   ]);
-  return { total, withImdb, withRating, games, withSteam, withSteamRating };
+  return { total, withImdb, withRating, games, withSteam };
 }
 
 module.exports = {
@@ -301,10 +301,10 @@ module.exports = {
   incSuggestionVotes,
   distinctImdbIds,
   setImdbRatings,
-  distinctSteamAppIds,
   steamAppIdsNeedingInfo,
   shikimoriIdsWithoutImdb,
   setGameInfo,
   setExternalRatings,
+  clearExternalRatings,
   sourceStats,
 };

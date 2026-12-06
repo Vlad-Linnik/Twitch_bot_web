@@ -158,7 +158,10 @@ function createMediaSectionRouter(cfg) {
   });
 
   // The outside rating as every view draws it: {source: 'imdb'|'steam', value, votes} or null.
-  const externalRatingOf = (item) => (item.ratings?.external?.source ? item.ratings.external : null);
+  // A section without an outside score (games: view.outsideRating false) never shows one, even a
+  // value left on a card from before.
+  const externalRatingOf = (item) =>
+    cfg.view.outsideRating !== false && item.ratings?.external?.source ? item.ratings.external : null;
 
   const page = loadChannelSection(SECTION);
   const pageJson = loadChannelSection(SECTION, { json: true });

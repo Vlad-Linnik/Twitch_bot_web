@@ -2,16 +2,16 @@
 // (routes/mediaSection.js); this file is what makes it about games. (routes/games.js is the site's
 // own games - a different thing that happens to share the word.)
 //   - search: Twitch categories first (the name the game was streamed under, Russian included),
-//     Steam second (store link, art, review score) - lib/mediaSources/;
+//     Steam second (store link, art) - lib/mediaSources/;
 //   - the form's own fields: the Steam app id or store link and the Twitch category - no film
 //     type, no episodes, no IMDb;
 //   - hours on stream and "last played", from the bot's 5-minute samples (db/streamHoursRepo.js),
 //     computed per request and usable as a sort; the editor's form lists the categories that were on
 //     stream with no card yet;
-//   - genres (the store's, in Russian) and community tags (SteamSpy's), filled by the same daily
-//     pass (lib/steamGameInfo.js) - the grid filters and searches by them;
-//   - the outside rating: Steam's share of positive reviews, once a day and soon after a card gets a
-//     new Steam app (jobs/steamReviewsSync.js; SteamSpy when the store refuses this network);
+//   - genres (the store's, in Russian) and community tags (SteamSpy's), filled once a day and soon
+//     after a card gets a new Steam app (jobs/steamGameInfoSync.js, lib/steamGameInfo.js) - the grid
+//     filters and searches by them;
+//   - no outside rating: a game card has the streamer's and the viewers' scores only;
 //   - the look: cyan on cold slate, 3:4 box art (the "games" theme in public/css/input.css).
 const media = require("../lib/mediaValidation");
 const suggestions = require("../lib/mediaSuggestions");
@@ -23,7 +23,7 @@ const mediaItemsRepo = require("../db/mediaItemsRepo");
 const { ensureAppAccessToken } = require("../twitch/appToken");
 const env = require("../config/env");
 const { createMediaSectionRouter } = require("./mediaSection");
-const steamReviewsSync = require("../jobs/steamReviewsSync");
+const steamGameInfoSync = require("../jobs/steamGameInfoSync");
 
 // The card's ids: the Steam app (typed or picked), the Twitch category (its id only from a pick -
 // the server-side details - and its name from the form or the pick).
@@ -43,7 +43,7 @@ module.exports = createMediaSectionRouter({
   section: "games",
   kind: "game",
   sources: createGameSources({ twitch: { getToken: ensureAppAccessToken, clientId: env.twitchClientId } }),
-  sorts: ["added", "hours", "streamer", "viewers", "steam", "comments", "score"],
+  sorts: ["added", "hours", "streamer", "viewers", "comments", "score"],
   view: {
     path: "games",
     i18n: "gamesStream",
@@ -54,6 +54,9 @@ module.exports = createMediaSectionRouter({
     // = --sec-aspect of the games theme (public/css/input.css); the cover crop is kept to it.
     posterAspect: 3 / 4,
     fields: { mediaType: false, progress: false, imdbId: false, steam: true, twitchCategory: true },
+    // Games have no outside score (jobs/steamGameInfoSync.js says why): the tile shows two ratings
+    // and the card page no outside block.
+    outsideRating: false,
   },
   parseForm: (body, opts) => media.parseMediaForm(body, { ...opts, kind: "game" }),
   parseSuggestionForm: (body) => suggestions.parseSuggestionForm(body, { kind: "game" }),
@@ -62,10 +65,10 @@ module.exports = createMediaSectionRouter({
     twitchCategoryName: item.external?.twitchCategoryName || "",
   }),
   externalIds,
-  // A card with a Steam app but no score or no genres/tags yet: ask for an early pass instead of
-  // leaving it empty until the daily one - the same as a film with a new IMDb id.
+  // A card with a Steam app but no genres/tags yet: ask for an early pass instead of leaving it
+  // empty until the daily one - the same as a film with a new IMDb id.
   afterSave(item) {
-    if (item?.external?.steamAppId && (!item.ratings?.external || !item.info?.tags)) steamReviewsSync.requestSoon();
+    if (item?.external?.steamAppId && !item.info?.tags) steamGameInfoSync.requestSoon();
   },
   editSet(value, item, picked) {
     const ids = externalIds(value, picked);
@@ -73,13 +76,9 @@ module.exports = createMediaSectionRouter({
       "external.steamAppId": ids.steamAppId ?? null,
       "external.twitchCategoryName": ids.twitchCategoryName ?? null,
     };
-    // A different Steam app makes the stored Steam score another game's; the daily pass fills it in.
-    // Its genres and tags too: a null block is what the pass fills (db/mediaItemsRepo.js's
-    // steamAppIdsNeedingInfo).
-    if ((ids.steamAppId || null) !== (item.external?.steamAppId || null)) {
-      set["ratings.external"] = null;
-      set.info = null;
-    }
+    // A different Steam app makes the stored genres and tags another game's; a null block is what
+    // the daily pass fills (db/mediaItemsRepo.js's steamAppIdsNeedingInfo).
+    if ((ids.steamAppId || null) !== (item.external?.steamAppId || null)) set.info = null;
     // The category id follows the name: a new pick brings its id, a hand-edited name drops the old one.
     if (picked?.external?.twitchCategoryId) set["external.twitchCategoryId"] = picked.external.twitchCategoryId;
     else if (categoryKey(ids.twitchCategoryName) !== categoryKey(item.external?.twitchCategoryName)) set["external.twitchCategoryId"] = null;

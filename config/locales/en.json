@@ -2139,7 +2139,6 @@
     "create": "Add a game",
     "sort": {
       "hours": "Most hours on stream",
-      "steam": "Steam reviews",
       "comments": "Most discussed"
     },
     "empty": {
@@ -3758,16 +3757,15 @@
       "flash": {
         "imdbSynced": "IMDb ratings updated.",
         "imdbFailed": "Updating IMDb ratings failed - details below.",
-        "steamStarted": "Steam reviews refresh started — the result shows here in a few minutes."
+        "steamStarted": "Steam genres and tags refresh started — the result shows here in a few minutes."
       },
       "gamesTab": "Games",
       "cardsGames": "Of them games",
       "cardsWithSteam": "With a Steam id",
-      "cardsWithSteamRating": "With Steam reviews",
-      "steamHeading": "Steam reviews",
-      "steamHint": "Once a day (and a minute after a new game with a Steam id): the share of positive reviews. Steam itself is asked first, SteamSpy when it refuses.",
-      "steamBlocked": "Both Steam and SteamSpy refused (redirect, 403 or 429) — scores were left as they were.",
-      "steamViaSteamSpy": "Steam refused this server — the scores came from SteamSpy (the same review counts)."
+      "steamHeading": "Steam genres and tags",
+      "steamHint": "Once a day (and a minute after a new game with a Steam id) for games without them: genres from the Steam store and community tags from SteamSpy. The games section filters and searches by them. Games have no scores.",
+      "steamFilled": "Filled",
+      "steamBlocked": "Both Steam and SteamSpy refused (redirect, 403 or 429) — the remaining games are filled next time."
     },
     "colGames": "Games",
     "gamesEnable": "Enable games",

@@ -57,7 +57,7 @@ const { saveThemeImage, saveRemoteImage, themeImageBytes, deleteThemeImage } = r
 const steamShowcase = require("../lib/steamShowcase");
 const mediaItemsRepo = require("../db/mediaItemsRepo");
 const imdbRatingsSync = require("../jobs/imdbRatingsSync");
-const steamReviewsSync = require("../jobs/steamReviewsSync");
+const steamGameInfoSync = require("../jobs/steamGameInfoSync");
 const mediaEasterEggsRepo = require("../db/mediaEasterEggsRepo");
 const mediaEggImage = require("../lib/mediaEggImage");
 const { BUILTIN_ICONS: EGG_BUILTIN_ICONS } = require("../lib/mediaEasterEggs");
@@ -1015,7 +1015,7 @@ router.get("/admin/media", requireAdmin, async (req, res, next) => {
   try {
     const [status, steamStatus, stats] = await Promise.all([
       imdbRatingsSync.getStatus(),
-      steamReviewsSync.getStatus(),
+      steamGameInfoSync.getStatus(),
       mediaItemsRepo.sourceStats(),
     ]);
     res.render("adminMedia", {
@@ -1025,7 +1025,7 @@ router.get("/admin/media", requireAdmin, async (req, res, next) => {
       imdbStatus: status,
       imdbRunning: imdbRatingsSync.isRunning(),
       steamStatus,
-      steamRunning: steamReviewsSync.isRunning(),
+      steamRunning: steamGameInfoSync.isRunning(),
       stats,
       flash: typeof req.query.flash === "string" ? req.query.flash : null,
     });
@@ -1051,20 +1051,20 @@ router.post("/admin/media/imdb-sync", settingsWriteLimiter, requireAdmin, verify
   }
 });
 
-// Not awaited, unlike the IMDb pass: Steam is asked once per game with a pause between requests, so
-// a run over a few hundred cards outlasts any sensible request. The page says the run has started;
+// Not awaited, unlike the IMDb pass: Steam is asked about genres and tags once per game with a pause
+// between requests, so a run over a few hundred cards outlasts any sensible request. The page says the run has started;
 // its result shows on the next visit.
 router.post("/admin/media/steam-sync", settingsWriteLimiter, requireAdmin, verifyToken, async (req, res, next) => {
   try {
-    if (!steamReviewsSync.isRunning()) {
-      steamReviewsSync
+    if (!steamGameInfoSync.isRunning()) {
+      steamGameInfoSync
         .runOnce()
         .then((result) =>
           adminActionLogsRepo.logAction({
             admin: req.user,
             action: "media.steamSync",
             target: "steam",
-            details: result.ok ? `${result.found}/${result.wanted}` : result.error,
+            details: result.ok ? `${result.filled}/${result.wanted}` : result.error,
           })
         )
         .catch((err) => console.error("[admin] steam sync:", err.message));
