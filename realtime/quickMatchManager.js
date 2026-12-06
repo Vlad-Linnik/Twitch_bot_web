@@ -6,8 +6,9 @@
 //
 // Deliberately much lighter than durakRoomManager.js: no lobby/room-code UI,
 // no ready-check owned by the room itself (that part IS shared, see below),
-// no host privileges, no per-turn chess clock - just FIFO auto-matchmaking
-// (queue -> pair the first two waiting players), a room, and a
+// no host privileges, no per-turn chess clock - just auto-matchmaking
+// (queue -> pair close ratings, the allowed gap widening with the wait; see
+// lib/matchmaking.js and tryMatch below), a room, and a
 // disconnect-grace-then-forfeit. Durak's room/lobby machinery isn't reused
 // directly (this repo's convention favors a fresh, purpose-built module over
 // forcing a new feature through code that already has plenty of
@@ -29,6 +30,7 @@ const gameScoresRepo = require("../db/gameScoresRepo");
 const gameSessionStatsRepo = require("../db/gameSessionStatsRepo");
 const profileCacheRepo = require("../db/profileCacheRepo");
 const { cleanChatText } = require("../lib/gameChat");
+const { pickPairs } = require("../lib/matchmaking");
 const durakElo = require("./durakElo");
 const liveMatchRegistry = require("./liveMatchRegistry");
 const { createSimpleLimiter } = require("../middleware/rateLimiters");
@@ -45,6 +47,10 @@ const QUEUE_MAX = 30;
 // into a live rated game). Anyone who accepts but whose match then falls
 // through (the other side declined/timed out/disconnected) is auto-re-queued.
 const READY_CHECK_MS = 20 * 1000;
+
+// How often a waiting queue is looked at again: the allowed rating gap widens in steps of
+// seconds (lib/matchmaking.js), so a pair that does not fit now may fit shortly.
+const MATCH_RECHECK_MS = 1000;
 
 function safeSend(ws, payload) {
   if (ws && ws.readyState === 1 /* WebSocket.OPEN */) {
@@ -497,17 +503,63 @@ function createQuickMatchManager(config) {
       }
     }
     for (const p of requeue) {
-      const entry = { userId: p.userId, ws: p.ws, meta: p.meta, queuedAt: Date.now() };
+      const entry = { userId: p.userId, ws: p.ws, meta: p.meta, queuedAt: Date.now(), rating: queueRatings.get(p.userId) };
       queue.push(entry);
       lobbySockets.add(p.ws);
       safeSend(p.ws, { type: "queued", queueSize: queue.length, queuedAt: entry.queuedAt });
     }
-    tryMatch();
+    tryMatch(true);
   }
 
-  function tryMatch() {
-    while (queue.length >= 2) createRoom(...queue.splice(0, 2));
-    queueSizeChanged();
+  // Pairs by rating (lib/matchmaking.js): close ratings first, the allowed gap widening with the
+  // wait. Run on every arrival and once a second while two or more wait, since a pair that does
+  // not fit now may fit a few seconds later. A player who has never played rated - or whose rating
+  // could not be read at all (the database did not answer) - counts as the hidden starting one.
+  function tryMatch(sizeChanged) {
+    // Only players whose rating is known take part: matched as "300" before the read returns,
+    // a 100 and a 300 who queue together would meet at once, which is what the window is for.
+    const ready = rated ? queue.filter((e) => typeof e.rating === "number") : queue.slice();
+    if (ready.length >= 2) {
+      const now = Date.now();
+      const pairs = pickPairs(
+        ready.map((e) => ({ rating: typeof e.rating === "number" ? e.rating : durakElo.DEFAULT_RATING, queuedAt: e.queuedAt })),
+        now
+      );
+      if (pairs.length) {
+        const chosen = pairs.map(([i, j]) => [ready[i], ready[j]]);
+        const paired = new Set(chosen.flat());
+        for (let k = queue.length - 1; k >= 0; k--) if (paired.has(queue[k])) queue.splice(k, 1);
+        for (const [a, b] of chosen) createRoom(a, b);
+        sizeChanged = true;
+      }
+    }
+    if (sizeChanged) queueSizeChanged();
+  }
+  const matchTimer = setInterval(() => {
+    if (queue.length >= 2) tryMatch(false);
+  }, MATCH_RECHECK_MS);
+  matchTimer.unref();
+
+  // userId -> rating as last read for the queue; also what a player put back in the queue after a
+  // failed ready check is matched by. Unrated games (none today) pair everyone as equals.
+  const queueRatings = new Map();
+  function loadQueueRating(entry) {
+    if (!rated) return;
+    gameScoresRepo
+      .getRawRatings(game, [entry.userId])
+      .then((ratings) => {
+        const r = ratings.get(String(entry.userId));
+        const value = typeof r === "number" ? r : durakElo.DEFAULT_RATING;
+        queueRatings.set(entry.userId, value);
+        entry.rating = value;
+        if (queue.includes(entry)) tryMatch(false);
+      })
+      .catch((err) => {
+        // Never matched would be worse than matched loosely.
+        console.error(`[quickMatchManager:${game}] failed to read a queue rating:`, err.message);
+        entry.rating = durakElo.DEFAULT_RATING;
+        if (queue.includes(entry)) tryMatch(false);
+      });
   }
 
   function handleQueue(ws, meta) {
@@ -515,10 +567,11 @@ function createQuickMatchManager(config) {
     if (queue.some((e) => e.userId === meta.userId)) return sendError(ws, "already-queued");
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
     dropInviteOf(meta.userId, "cancelled");
-    const entry = { userId: meta.userId, ws, meta, queuedAt: Date.now() };
+    const entry = { userId: meta.userId, ws, meta, queuedAt: Date.now(), rating: queueRatings.get(meta.userId) };
     queue.push(entry);
     safeSend(ws, { type: "queued", queueSize: queue.length, queuedAt: entry.queuedAt });
-    tryMatch();
+    loadQueueRating(entry);
+    tryMatch(true);
   }
 
   function handleCancelQueue(ws, meta) {
