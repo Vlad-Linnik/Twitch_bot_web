@@ -151,7 +151,7 @@
               </div>
               <p class="chess-skins-label"><%= t('games.chess.skins.pieces') %></p>
               <div class="chess-skins-row" role="radiogroup" aria-label="<%= t('games.chess.skins.pieces') %>">
-                <% ['classic', 'darklegion', 'ancientguard', 'darkfantasy', 'ancients', 'ivory', 'metal', 'redblue'].forEach(function (p) { const pic = ['darklegion', 'ancientguard', 'darkfantasy', 'ancients'].includes(p); %>
+                <% ['classic', 'starsvoid', 'darklegion', 'ancientguard', 'darkfantasy', 'ancients', 'ivory', 'metal', 'redblue'].forEach(function (p) { const pic = ['starsvoid', 'darklegion', 'ancientguard', 'darkfantasy', 'ancients'].includes(p); %>
                   <button type="button" role="radio" class="chess-skin-pieces<%= pic ? ' is-picture' : '' %>" data-piece-skin="<%= p %>" title="<%= t('games.chess.skins.piecesSets.' + p) %>" aria-label="<%= t('games.chess.skins.piecesSets.' + p) %>">
                     <% if (pic) { %>
                       <img src="/img/chess/pieces/<%= p %>/wn.svg" alt="" /><img src="/img/chess/pieces/<%= p %>/bn.svg" alt="" />

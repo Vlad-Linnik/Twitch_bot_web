@@ -2238,10 +2238,10 @@
   // removes the attribute, which also lets a seasonal skin show through.
   const STORAGE_SKINS = "chess.skins.v1";
   const BOARD_SKINS = ["classic", "green", "blue", "gray", "purple", "coral"];
-  // The illustrated sets (the first four after "classic") swap the glyph for a picture
+  // The illustrated sets (the first five after "classic") swap the glyph for a picture
   // (public/img/chess/pieces/<set>/<w|b><piece>.svg), the glyph staying underneath as its text;
   // the rest recolour the font's glyphs.
-  const PIECE_SKINS = ["classic", "darklegion", "ancientguard", "darkfantasy", "ancients", "ivory", "metal", "redblue"];
+  const PIECE_SKINS = ["classic", "starsvoid", "darklegion", "ancientguard", "darkfantasy", "ancients", "ivory", "metal", "redblue"];
   const skins = { board: "classic", pieces: "classic" };
   function applySkins() {
     const html = document.documentElement;
