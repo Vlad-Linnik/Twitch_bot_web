@@ -391,12 +391,12 @@
           case "chessrating": {
             const rows = samples.chess || [];
             const place = VT.parsePlace(params);
-            if (name === "chesstop" && !place) return rows.map((r, i) => `${i + 1}. ${r.name} (${r.rating})`).join(", ");
+            if (name === "chesstop") {
+              return rows.slice(0, place || rows.length).map((r, i) => `${i + 1}. ${r.name} (${r.rating})`).join(", ");
+            }
             const row = rows[(place || 1) - 1];
             if (!row) return "";
-            if (name === "chessname") return row.name;
-            if (name === "chessrating") return String(row.rating);
-            return `${row.name} (${row.rating})`;
+            return name === "chessname" ? row.name : String(row.rating);
           }
           default:
             return orFallback(samples[name] || "");
