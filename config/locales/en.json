@@ -802,7 +802,8 @@
           "darklegion": "Dark legion",
           "ancientguard": "Ancient guard",
           "starsvoid": "Stars against the Void"
-        }
+        },
+        "motion": "Animated pieces"
       }
     },
     "higherLower": {

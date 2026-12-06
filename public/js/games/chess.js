@@ -2242,13 +2242,18 @@
   // (public/img/chess/pieces/<set>/<w|b><piece>.svg), the glyph staying underneath as its text;
   // the rest recolour the font's glyphs.
   const PIECE_SKINS = ["classic", "starsvoid", "darklegion", "ancientguard", "darkfantasy", "ancients", "ivory", "metal", "redblue"];
-  const skins = { board: "classic", pieces: "classic" };
+  // motion: whether the animated sets move (false = their still twins, for a slow computer).
+  const skins = { board: "classic", pieces: "classic", motion: true };
   function applySkins() {
     const html = document.documentElement;
     if (skins.board === "classic") delete html.dataset.chessBoard;
     else html.dataset.chessBoard = skins.board;
     if (skins.pieces === "classic") delete html.dataset.chessPieces;
     else html.dataset.chessPieces = skins.pieces;
+    if (skins.motion) delete html.dataset.chessMotion;
+    else html.dataset.chessMotion = "off";
+    const motionBox = document.getElementById("chess-skin-motion");
+    if (motionBox) motionBox.checked = skins.motion;
     for (const b of document.querySelectorAll("[data-board-skin]")) b.setAttribute("aria-checked", String(b.dataset.boardSkin === skins.board));
     for (const b of document.querySelectorAll("[data-piece-skin]")) b.setAttribute("aria-checked", String(b.dataset.pieceSkin === skins.pieces));
   }
@@ -2256,6 +2261,7 @@
   if (savedSkins) {
     if (BOARD_SKINS.includes(savedSkins.board)) skins.board = savedSkins.board;
     if (PIECE_SKINS.includes(savedSkins.pieces)) skins.pieces = savedSkins.pieces;
+    if (savedSkins.motion === false) skins.motion = false;
   }
   applySkins();
   for (const b of document.querySelectorAll("[data-board-skin]")) {
@@ -2268,6 +2274,14 @@
   for (const b of document.querySelectorAll("[data-piece-skin]")) {
     b.addEventListener("click", () => {
       skins.pieces = b.dataset.pieceSkin;
+      writeJson(STORAGE_SKINS, skins);
+      applySkins();
+    });
+  }
+  const motionBox = document.getElementById("chess-skin-motion");
+  if (motionBox) {
+    motionBox.addEventListener("change", () => {
+      skins.motion = motionBox.checked;
       writeJson(STORAGE_SKINS, skins);
       applySkins();
     });

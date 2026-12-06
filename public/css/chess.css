@@ -1532,15 +1532,29 @@ html.season-on[data-season][data-chess-pieces="starsvoid"] .chess-piece-choice {
   text-shadow: none;
   background: center / 100% no-repeat;
 }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/wk.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/wq.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/wr.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/wb.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/wn.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/wp.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/bk.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/bq.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/br.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/bb.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/bn.svg"); }
-html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/bp.svg"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/wk.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/wq.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/wr.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/wb.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/wn.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/wp.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/bk.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/bq.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/br.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/bb.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/bn.svg?v=2"); }
+html[data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/bp.svg?v=2"); }
+/* Animation switched off in the menu: the same set's still pictures. */
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/still/wk.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/still/wq.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/still/wr.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/still/wb.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/still/wn.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/still/wp.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/starsvoid/still/bk.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/starsvoid/still/bq.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/starsvoid/still/br.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/starsvoid/still/bb.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/starsvoid/still/bn.svg?v=2"); }
+html[data-chess-motion="off"][data-chess-pieces="starsvoid"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/starsvoid/still/bp.svg?v=2"); }
+.chess-skins-motion { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.8rem; color: rgb(163 163 163); cursor: pointer; }

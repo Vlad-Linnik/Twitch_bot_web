@@ -802,7 +802,8 @@
           "darklegion": "Легион тьмы",
           "ancientguard": "Стражи древних",
           "starsvoid": "Звёзды против Пустоты"
-        }
+        },
+        "motion": "Анимация фигур"
       }
     },
     "higherLower": {
