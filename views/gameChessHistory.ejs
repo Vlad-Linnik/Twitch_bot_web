@@ -1,0 +1,53 @@
+<%- include('partials/head', { title: t('games.chess.history.title') }) %>
+<link rel="stylesheet" href="<%= asset('/css/chess.css') %>" />
+<%- include('partials/nav') %>
+
+<main class="pt-14 max-w-3xl mx-auto px-4 sm:px-6 py-8">
+  <div class="mb-6 flex items-baseline justify-between gap-4">
+    <h1 class="text-2xl font-bold text-neutral-100"><%= t('games.chess.history.title') %></h1>
+    <a href="/games/chess" class="text-sm text-purple-400 hover:text-purple-300 shrink-0">&larr; <%= t('games.chess.name') %></a>
+  </div>
+
+  <% if (!games.length) { %>
+    <p class="text-neutral-500 py-10 text-center"><%= isFirstPage ? t('games.chess.history.empty') : t('games.chess.history.noMore') %></p>
+  <% } else { %>
+    <ul class="chess-history">
+      <% games.forEach(function (g) { %>
+        <li>
+          <a href="/games/chess/game/<%= g.id %>" class="chess-history-row" data-outcome="<%= g.outcome %>">
+            <span class="chess-history-result"><%= t('games.chess.history.outcome.' + g.outcome) %></span>
+            <span class="chess-color-swatch chess-color-swatch-<%= g.color %>" title="<%= g.color === 'w' ? t('games.chess.white') : t('games.chess.black') %>"></span>
+            <span class="chess-history-opp">
+              <span class="text-neutral-500"><%= t('games.chess.history.vs') %></span>
+              <span class="text-neutral-100"><%= g.opponent %></span>
+              <% if (g.opponentRating != null) { %><span class="text-neutral-500 tabular-nums">(<%= g.opponentRating %>)</span><% } %>
+            </span>
+            <span class="chess-history-meta">
+              <% if (g.reason) { %><%= t('games.chess.reason.' + g.reason) %> · <% } %>
+              <%= t('games.chess.history.moves', { n: Math.ceil(g.plies / 2) }) %>
+              <% if (!g.rated) { %> · <%= t('games.chess.history.unrated') %><% } %>
+            </span>
+            <span class="chess-history-delta tabular-nums">
+              <% if (g.ratingDelta != null) { %><%= (g.ratingDelta >= 0 ? '+' : '') + g.ratingDelta %><% } %>
+            </span>
+            <time class="chess-history-date" datetime="<%= new Date(g.startedAt).toISOString() %>" data-local-date><%= new Date(g.startedAt).toISOString().slice(0, 10) %></time>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+    <% if (nextBefore) { %>
+      <div class="mt-6 text-center">
+        <a href="?before=<%= encodeURIComponent(nextBefore) %>" class="text-sm text-purple-400 hover:text-purple-300"><%= t('games.chess.history.older') %> &rarr;</a>
+      </div>
+    <% } %>
+  <% } %>
+</main>
+
+<script nonce="<%= cspNonce %>">
+  // The date in the visitor's own time zone and language (the server only knows UTC).
+  document.querySelectorAll("[data-local-date]").forEach(function (el) {
+    var d = new Date(el.getAttribute("datetime"));
+    if (!isNaN(d)) el.textContent = d.toLocaleString(document.documentElement.lang || undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  });
+</script>
+<%- include('partials/foot') %>

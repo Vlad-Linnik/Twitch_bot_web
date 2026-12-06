@@ -1,0 +1,24 @@
+<%# One ban, with its lift button while it is in force. Expects: ban (a GameBans row), back,
+    showPlayer (bool), lifted (bool: the history list - no button). %>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs py-1.5">
+  <span class="inline-flex px-2 py-0.5 rounded-md font-medium <%= ban.kind === 'online' ? 'bg-red-500/15 text-red-300' : 'bg-amber-500/15 text-amber-300' %>"><%= t('admin.gameBans.kind.' + ban.kind) %></span>
+  <% if (locals.showPlayer) { %>
+    <span class="text-neutral-100 font-medium"><%= ban.displayName %></span><% if (ban.login && ban.login !== ban.displayName) { %><span class="text-neutral-500">@<%= ban.login %></span><% } %>
+  <% } %>
+  <span class="text-neutral-400">
+    <%= ban.until ? t('admin.gameBans.untilTpl', { date: new Date(ban.until).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' }) : t('admin.gameBans.forever') %>
+  </span>
+  <% if (ban.reason) { %><span class="text-neutral-300 break-words">«<%= ban.reason %>»</span><% } %>
+  <span class="text-neutral-600"><%= t('admin.gameBans.byTpl', { login: ban.createdBy ? ban.createdBy.login : '?' }) %></span>
+  <% if (locals.lifted) { %>
+    <span class="text-neutral-500">
+      <% if (ban.liftedAt) { %><%= ban.replaced ? t('admin.gameBans.replaced') : t('admin.gameBans.liftedTpl', { login: ban.liftedBy ? ban.liftedBy.login : '?' }) %><% } else { %><%= t('admin.gameBans.expired') %><% } %>
+    </span>
+  <% } else { %>
+    <form method="post" action="/admin/game-bans/<%= String(ban._id) %>/lift" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="hidden" name="back" value="<%= back %>" />
+      <button class="px-2 py-1 rounded-md border border-neutral-700 text-neutral-200 hover:bg-neutral-800"><%= t('admin.gameBans.lift') %></button>
+    </form>
+  <% } %>
+</div>

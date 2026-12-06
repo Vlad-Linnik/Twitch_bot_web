@@ -687,6 +687,12 @@
       "chatHide": "Hide",
       "chatShow": "Show",
       "chatShowUnreadTpl": "Show ({{count}})",
+      "net": {
+        "online": "Online",
+        "offlineTpl": "Offline — loses in {{s}} s unless they come back",
+        "reconnecting": "Connection lost, reconnecting…",
+        "forfeitTpl": "(forfeits in {{time}})"
+      },
       "newPlayer": "new",
       "you": "You",
       "white": "White",
@@ -737,7 +743,43 @@
       "leaderboardEmpty": "No ratings yet — be the first!",
       "viewBoard": "View the board",
       "backToLive": "Back to the current position",
-      "movesHint": "Click a move to see the position after it; the ← → keys step through the moves"
+      "movesHint": "Click a move to see the position after it; the ← → keys step through the moves",
+      "reviewTitle": "Game review",
+      "history": {
+        "title": "Game history",
+        "empty": "Your online games will show up here.",
+        "noMore": "No more games.",
+        "vs": "vs",
+        "moves": "{{n}} moves",
+        "unrated": "unrated",
+        "older": "Older",
+        "outcome": {
+          "win": "Win",
+          "lose": "Loss",
+          "draw": "Draw"
+        }
+      },
+      "report": {
+        "button": "Report",
+        "title": "Report your opponent",
+        "kindChat": "Insults in chat",
+        "kindCheat": "Cheating",
+        "commentPlaceholder": "What happened? (optional)",
+        "send": "Send",
+        "cancel": "Cancel",
+        "sent": "Report sent. An admin will look at it.",
+        "already": "You have already sent this report for this game.",
+        "errNothingSaid": "Your opponent wrote nothing in this game’s chat.",
+        "errTooFewMoves": "Your opponent made too few moves to judge cheating.",
+        "errTooLate": "It is too late to report this game for that.",
+        "errNotPlayed": "The game was never played.",
+        "errRateLimited": "Too many reports in a row. Try again later.",
+        "errGeneric": "Could not send the report. Try again."
+      },
+      "bannedOnlineTpl": "An admin has closed online play for you {{until}}.",
+      "bannedChatTpl": "An admin has closed the chat for you {{until}}.",
+      "bannedUntilTpl": "until {{date}}",
+      "bannedForever": "for good"
     },
     "higherLower": {
       "name": "Higher or Lower",
@@ -4018,6 +4060,75 @@
         "eggNoIcon": "Upload a picture or pick a built-in icon.",
         "eggImageType": "The picture can't be read: PNG, JPEG, WebP or GIF.",
         "eggImageTooLarge": "The picture is too large."
+      }
+    },
+    "tabGameReports": "Game reports",
+    "gameReports": {
+      "intro": "Players’ reports about their opponents in online chess: insults in chat and cheating.",
+      "status": {
+        "open": "New",
+        "actioned": "Actioned",
+        "dismissed": "Dismissed"
+      },
+      "kind": {
+        "all": "All",
+        "chat": "Chat",
+        "cheat": "Cheating"
+      },
+      "analyzerTitle": "How to check a game for cheating",
+      "analyzerBody": "Download the game (JSON) or all of the player’s recent games as one file and run the local ChessCheatAnalyzer from the project folder on it (it needs Stockfish, see its README). Several of a player’s games say far more than one.",
+      "empty": "No reports.",
+      "reportedBy": "— reported by",
+      "accusedTotals": "reports against this player in total: chat {{chat}}, cheating {{cheat}}",
+      "resolvedBy": "resolved by {{login}}",
+      "openGame": "Open game",
+      "downloadJson": "Game (JSON)",
+      "downloadPlayer": "All the player’s games (JSON)",
+      "gameNotFinished": "The game is not over yet",
+      "chatEmpty": "The chat is empty.",
+      "markActioned": "Actioned",
+      "markDismissed": "Dismiss",
+      "reopen": "Back to new",
+      "older": "Older"
+    },
+    "tabGameBans": "Game bans",
+    "gameBans": {
+      "intro": "Bans for online chess players: no game chat and/or no online play. A game in progress is not interrupted.",
+      "kind": {
+        "chat": "Chat",
+        "online": "Online play"
+      },
+      "duration": {
+        "1h": "1 hour",
+        "1d": "1 day",
+        "3d": "3 days",
+        "7d": "7 days",
+        "30d": "30 days",
+        "forever": "Forever"
+      },
+      "reasonPlaceholder": "Reason (admins only)",
+      "playerPlaceholder": "Player login or id",
+      "submit": "Ban",
+      "lift": "Lift",
+      "untilTpl": "until {{date}}",
+      "forever": "forever",
+      "byTpl": "by {{login}}",
+      "liftedTpl": "lifted by {{login}}",
+      "replaced": "replaced by a newer one",
+      "expired": "expired",
+      "manualTitle": "Ban without a report",
+      "manualHint": "Anyone who has played online at least once can be found by login, display name or numeric id.",
+      "activeTitle": "In force",
+      "noneActive": "No active bans.",
+      "historyTitle": "History",
+      "noHistory": "Nothing yet.",
+      "flash": {
+        "banned": "Ban set.",
+        "lifted": "Ban lifted.",
+        "not-found": "Ban not found or already lifted.",
+        "player-not-found": "No such player among those who played online.",
+        "no-kind": "Tick what to ban: chat and/or online play.",
+        "bad-duration": "Unknown duration."
       }
     }
   },

@@ -1,0 +1,129 @@
+<%- include('partials/head', { title: t('admin.title') + ' · ' + t('admin.tabGameReports') }) %>
+<%- include('partials/nav') %>
+
+<main class="pt-14 max-w-6xl mx-auto px-6 py-16">
+  <h1 class="text-3xl font-bold text-neutral-100 mb-1"><%= t('admin.title') %></h1>
+  <p class="text-neutral-500 text-sm mb-8"><%= t('admin.gameReports.intro') %></p>
+
+  <%- include('partials/adminTabs', { tab }) %>
+
+  <% const qs = function (over) {
+       const f = Object.assign({}, filters, over);
+       const parts = [];
+       if (f.status) parts.push('status=' + encodeURIComponent(f.status));
+       if (f.kind) parts.push('kind=' + encodeURIComponent(f.kind));
+       return '?' + parts.join('&');
+     };
+     const back = '/admin/game-reports' + qs({}); %>
+  <div class="flex flex-wrap items-center gap-2 mb-6 text-xs">
+    <% ['open', 'actioned', 'dismissed'].forEach(function (s) { %>
+      <a href="<%= qs({ status: s }) %>"
+         class="px-3 py-1.5 rounded-md border transition-colors <%= filters.status === s ? 'border-purple-600 text-neutral-100' : 'border-neutral-800 text-neutral-400 hover:text-neutral-200' %>"><%= t('admin.gameReports.status.' + s) %></a>
+    <% }) %>
+    <span class="w-px h-5 bg-neutral-800 mx-1"></span>
+    <% [[null, 'all'], ['chat', 'chat'], ['cheat', 'cheat']].forEach(function (k) { %>
+      <a href="<%= qs({ kind: k[0] }) %>"
+         class="px-3 py-1.5 rounded-md border transition-colors <%= filters.kind === k[0] ? 'border-purple-600 text-neutral-100' : 'border-neutral-800 text-neutral-400 hover:text-neutral-200' %>"><%= t('admin.gameReports.kind.' + k[1]) %></a>
+    <% }) %>
+  </div>
+
+  <details class="mb-6 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm text-neutral-400">
+    <summary class="cursor-pointer text-neutral-200"><%= t('admin.gameReports.analyzerTitle') %></summary>
+    <p class="mt-2"><%= t('admin.gameReports.analyzerBody') %></p>
+    <pre class="mt-2 text-xs text-neutral-300 bg-neutral-950 rounded-lg p-3 overflow-x-auto">python analyze.py chess_player_xxx.json</pre>
+  </details>
+
+  <% if (flash === 'banned' || flash === 'lifted') { %>
+    <p class="mb-4 px-3 py-2 rounded-lg text-sm bg-emerald-500/10 text-emerald-300"><%= t('admin.gameBans.flash.' + flash) %></p>
+  <% } else if (flash === 'no-kind' || flash === 'bad-duration') { %>
+    <p class="mb-4 px-3 py-2 rounded-lg text-sm bg-amber-500/10 text-amber-300"><%= t('admin.gameBans.flash.' + flash) %></p>
+  <% } %>
+
+  <% if (!reports.length) { %>
+    <p class="text-neutral-500 py-10 text-center"><%= t('admin.gameReports.empty') %></p>
+  <% } %>
+
+  <ul class="space-y-4">
+    <% reports.forEach(function (r) { %>
+      <li class="rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium <%= r.kind === 'chat' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300' %>">
+                <%= t('admin.gameReports.kind.' + r.kind) %>
+              </span>
+              <span class="text-neutral-100 font-medium ml-1"><%= r.accusedName %></span>
+              <span class="text-neutral-500"><%= t('admin.gameReports.reportedBy') %></span>
+              <span class="text-neutral-300"><%= r.reporterName %></span>
+            </p>
+            <p class="text-xs text-neutral-500 mt-1">
+              <time datetime="<%= new Date(r.createdAt).toISOString() %>"><%= new Date(r.createdAt).toISOString().replace('T', ' ').slice(0, 16) %> UTC</time>
+              · <%= t('admin.gameReports.accusedTotals', { chat: r.accusedCounts.chat, cheat: r.accusedCounts.cheat }) %>
+              <% if (r.status !== 'open' && r.resolvedBy) { %> · <%= t('admin.gameReports.resolvedBy', { login: r.resolvedBy.login }) %><% } %>
+            </p>
+            <% if (r.comment) { %>
+              <p class="mt-2 text-sm text-neutral-300 whitespace-pre-line break-words">«<%= r.comment %>»</p>
+            <% } %>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <% if (r.gameFinished) { %>
+              <a href="/games/chess/game/<%= r.gameIdStr %>" target="_blank" rel="noopener"
+                 class="px-3 py-1.5 rounded-md border border-neutral-700 text-xs text-neutral-200 hover:bg-neutral-800"><%= t('admin.gameReports.openGame') %></a>
+              <% if (r.kind === 'cheat') { %>
+                <a href="/admin/game-reports/game/<%= r.gameIdStr %>/download?format=json&report=<%= r.id %>"
+                   class="px-3 py-1.5 rounded-md border border-neutral-700 text-xs text-neutral-200 hover:bg-neutral-800"><%= t('admin.gameReports.downloadJson') %></a>
+                <a href="/admin/game-reports/<%= r.id %>/player-bundle"
+                   class="px-3 py-1.5 rounded-md bg-purple-600 hover:bg-purple-500 text-xs text-white"><%= t('admin.gameReports.downloadPlayer') %></a>
+              <% } %>
+              <a href="/admin/game-reports/game/<%= r.gameIdStr %>/download?format=pgn"
+                 class="px-3 py-1.5 rounded-md border border-neutral-700 text-xs text-neutral-200 hover:bg-neutral-800">PGN</a>
+            <% } else { %>
+              <span class="text-xs text-neutral-500"><%= t('admin.gameReports.gameNotFinished') %></span>
+            <% } %>
+          </div>
+        </div>
+
+        <% if (r.kind === 'chat') { %>
+          <div class="mt-3 rounded-lg bg-neutral-950 border border-neutral-800 p-3 max-h-72 overflow-y-auto text-sm">
+            <% if (!r.chat || !r.chat.length) { %>
+              <p class="text-neutral-500"><%= t('admin.gameReports.chatEmpty') %></p>
+            <% } else { r.chat.forEach(function (l) { const isAccused = String(l.userId) === String(r.accusedId); %>
+              <p class="py-0.5 break-words <%= isAccused ? 'text-neutral-100' : 'text-neutral-500' %>">
+                <span class="text-xs tabular-nums text-neutral-600"><%= new Date(l.at).toISOString().slice(11, 19) %></span>
+                <b class="<%= isAccused ? 'text-red-300' : 'text-neutral-400' %>"><%= l.name %>:</b> <%= l.text %>
+              </p>
+            <% }) } %>
+          </div>
+        <% } %>
+
+        <%# Bans of the accused: what is in force now, and a form to add one - chat for a chat
+            report, online play for a cheating one, preselected. %>
+        <div class="mt-3 pt-3 border-t border-neutral-800">
+          <% ['online', 'chat'].forEach(function (k) { if (r.accusedBans[k]) { %>
+            <%- include('partials/gameBanRow', { ban: r.accusedBans[k], back: back, showPlayer: false, lifted: false }) %>
+          <% } }) %>
+          <div class="mt-1"><%- include('partials/gameBanForm', { back: back, reportId: r.id, preselect: r.kind === 'chat' ? 'chat' : 'online' }) %></div>
+        </div>
+
+        <form method="post" action="/admin/game-reports/<%= r.id %>/status" class="mt-3 flex flex-wrap gap-2">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <input type="hidden" name="back" value="<%= back %>" />
+          <% if (r.status === 'open') { %>
+            <button name="status" value="actioned" class="px-3 py-1.5 rounded-md bg-red-600/80 hover:bg-red-600 text-xs text-white"><%= t('admin.gameReports.markActioned') %></button>
+            <button name="status" value="dismissed" class="px-3 py-1.5 rounded-md border border-neutral-700 text-xs text-neutral-300 hover:bg-neutral-800"><%= t('admin.gameReports.markDismissed') %></button>
+          <% } else { %>
+            <button name="status" value="open" class="px-3 py-1.5 rounded-md border border-neutral-700 text-xs text-neutral-300 hover:bg-neutral-800"><%= t('admin.gameReports.reopen') %></button>
+          <% } %>
+        </form>
+      </li>
+    <% }) %>
+  </ul>
+
+  <% if (nextBefore) { %>
+    <div class="mt-6 text-center">
+      <a href="<%= qs({}) %>&before=<%= encodeURIComponent(nextBefore) %>" class="text-sm text-purple-400 hover:text-purple-300"><%= t('admin.gameReports.older') %> &rarr;</a>
+    </div>
+  <% } %>
+</main>
+
+<%- include('partials/foot') %>

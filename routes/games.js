@@ -14,6 +14,15 @@ const { verifyToken } = require("../middleware/csrf");
 const { gameRunStartLimiter, gameScoreSubmitLimiter } = require("../middleware/rateLimiters");
 const requireLogin = require("../middleware/requireLogin");
 const { timeControlParts } = require("../lib/chessTimeControl");
+const chessGamesRepo = require("../db/chessGamesRepo");
+const gameReportsRepo = require("../db/gameReportsRepo");
+const gameReports = require("../lib/gameReports");
+const chessRecorder = require("../realtime/chessRecorder");
+const gameBansRepo = require("../db/gameBansRepo");
+const { createSimpleLimiter } = require("../middleware/rateLimiters");
+
+// Reports are rare by nature; this only stops a script from filling the admin's queue.
+const gameReportLimiter = createSimpleLimiter({ windowMs: 60 * 60 * 1000, max: 12 });
 
 const router = express.Router();
 
@@ -231,7 +240,117 @@ router.get("/games/chess", async (req, res, next) => {
     const invite = typeof req.query.invite === "string" && /^[\w-]{6,16}$/.test(req.query.invite) ? req.query.invite : null;
     // The online time control as the page says it ("5+3"); an admin setting (/admin/games).
     const timeControl = timeControlParts(await gameCatalogRepo.getTimeControl(GAME_CHESS));
-    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req), inviteCode: invite, myRating, timeControl });
+    // The visitor's own bans, so the page can say so before they try (the socket refuses anyway).
+    const myBans = req.user ? gameBansRepo.activeFor(req.user.userId) : null;
+    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req), inviteCode: invite, myRating, timeControl, myBans });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The player's own finished online games, newest first (db/chessGamesRepo.js). Paged by the
+// start time of the last game shown, never by skipping.
+router.get("/games/chess/history", requireLogin, async (req, res, next) => {
+  try {
+    const before = typeof req.query.before === "string" ? new Date(req.query.before) : null;
+    const { rows, hasMore } = await chessGamesRepo.listForUser(req.user.userId, { before });
+    const me = String(req.user.userId);
+    const games = rows.map((g) => {
+      const mySeat = (g.playerIds || []).indexOf(me);
+      const players = g.players || [];
+      const mine = players.find((p) => p.seat === mySeat) || {};
+      const opp = players.find((p) => p.seat === (mySeat ^ 1)) || {};
+      const r = g.result || {};
+      const outcome = r.winnerSeat === mySeat ? "win" : r.winnerSeat === (mySeat ^ 1) ? "lose" : "draw";
+      return {
+        id: String(g._id),
+        startedAt: g.startedAt,
+        color: mySeat === 0 ? "w" : "b",
+        opponent: opp.displayName || opp.login || "?",
+        opponentRating: typeof opp.ratingBefore === "number" ? opp.ratingBefore : null,
+        rated: !!g.rated,
+        outcome,
+        reason: r.reason || null,
+        ratingDelta: typeof mine.ratingDelta === "number" ? mine.ratingDelta : null,
+        plies: (g.sans || []).length,
+      };
+    });
+    const next = hasMore && rows.length ? new Date(rows[rows.length - 1].startedAt).toISOString() : null;
+    res.render("gameChessHistory", { games, nextBefore: next, isFirstPage: !before });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// One finished game on the board, to go through move by move. Open to anyone with the link, like
+// any public game record; the chat is never part of it. A player of the game also gets the report
+// buttons here.
+router.get("/games/chess/game/:id", async (req, res, next) => {
+  try {
+    const game = await chessGamesRepo.getGame(req.params.id);
+    if (!game || game.status !== "finished") return next();
+    const players = game.players || [];
+    const me = req.user ? String(req.user.userId) : null;
+    const mySeat = me ? (game.playerIds || []).indexOf(me) : -1;
+    const reported = mySeat >= 0 ? await gameReportsRepo.kindsReportedBy(game._id, me) : [];
+    const review = {
+      id: String(game._id),
+      startedAt: game.startedAt,
+      rated: !!game.rated,
+      timeControl: game.timeControl || null,
+      players: [0, 1].map((seat) => {
+        const p = players.find((x) => x.seat === seat) || {};
+        return {
+          displayName: p.displayName || p.login || "",
+          ratingBefore: typeof p.ratingBefore === "number" ? p.ratingBefore : null,
+          ratingDelta: typeof p.ratingDelta === "number" ? p.ratingDelta : null,
+        };
+      }),
+      moves: game.moves || [],
+      sans: game.sans || [],
+      clockAfter: game.clockAfter || [],
+      result: game.result || null,
+      mySeat,
+      reported,
+    };
+    const leaderboard = await buildLeaderboard(GAME_CHESS, me);
+    const timeControl = timeControlParts(await gameCatalogRepo.getTimeControl(GAME_CHESS));
+    res.render("gameChess", { leaderboard, embedWatch: null, inviteCode: null, myRating: undefined, timeControl, review });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// A player's report about the other player of the same game: kind "chat" (an insult in the game
+// chat - the chat is copied into the report, the only copy that lasts) or "cheat". Works during
+// the game and after it, within lib/gameReports.js's windows. Answers JSON for the page's fetch.
+router.post("/games/chess/game/:id/report", requireLogin, verifyToken, async (req, res, next) => {
+  try {
+    if (!gameReportLimiter(String(req.user.userId))) return res.status(429).json({ error: "rate-limited" });
+    const game = await chessGamesRepo.getGame(req.params.id);
+    const kind = typeof req.body.kind === "string" ? req.body.kind : "";
+    const chat = kind === "chat" && game ? await chessGamesRepo.getChat(game._id) : [];
+    const liveMoves = game && game.status === "playing" ? chessRecorder.liveMoves(game._id) : null;
+    const check = gameReports.checkReport({ game, reporterId: req.user.userId, kind, chat, liveMoves });
+    if (!check.ok) return res.status(check.error === "game-not-found" ? 404 : 400).json({ error: check.error });
+    const players = game.players || [];
+    const reporter = players.find((p) => p.seat === check.reporterSeat) || {};
+    const accused = players.find((p) => p.seat === check.accusedSeat) || {};
+    const doc = {
+      game: GAME_CHESS,
+      gameId: game._id,
+      kind,
+      reporterId: String(req.user.userId),
+      reporterName: reporter.displayName || req.user.displayName || req.user.login,
+      accusedId: String(game.playerIds[check.accusedSeat]),
+      accusedName: accused.displayName || accused.login || "",
+      accusedLogin: accused.login || null,
+      comment: gameReports.cleanComment(req.body.comment),
+    };
+    if (kind === "chat") doc.chat = chat;
+    const r = await gameReportsRepo.createReport(doc);
+    if (!r.created) return res.status(409).json({ error: "already-reported" });
+    res.json({ ok: true, kind });
   } catch (err) {
     next(err);
   }

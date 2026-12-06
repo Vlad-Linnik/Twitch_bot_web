@@ -57,20 +57,12 @@
   gap: 1rem;
   margin-bottom: 1rem;
 }
-/* The two ways to play: equal blocks - stacked and sharing the panel's height beside the board,
-   side by side under it on a narrow screen. */
+/* The menu's home: online play as the big block, the computer as a slim row under it, then the
+   history link and the rating table. */
 .chess-menu-home {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
-  grid-template-columns: 1fr 1fr;
-}
-@media (min-width: 900px) {
-  .chess-menu-home {
-    flex: 1 1 auto;
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
-    max-height: 28rem;
-  }
 }
 .chess-menu-card {
   display: flex;
@@ -107,6 +99,155 @@
   font-size: 0.85rem;
   color: rgb(163 163 163);
 }
+.chess-menu-card-primary {
+  position: relative;
+  min-height: 10rem;
+  padding: 1.3rem 1.4rem;
+  border-color: rgb(147 51 234);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(168, 85, 247, 0.45), transparent 60%),
+    linear-gradient(160deg, rgb(88 28 135), rgb(46 16 101));
+  box-shadow: 0 10px 30px -12px rgba(147, 51, 234, 0.7);
+}
+.chess-menu-card-primary:hover { border-color: rgb(216 180 254); }
+.chess-menu-card-primary .chess-menu-card-icon { font-size: 3rem; }
+.chess-menu-card-primary .chess-menu-card-title { font-size: 1.6rem; }
+.chess-menu-card-primary .chess-menu-card-sub { color: rgb(233 213 255); }
+.chess-menu-card-go {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1rem;
+  font-size: 1.6rem;
+  color: rgb(233 213 255);
+  transition: transform 0.15s;
+}
+.chess-menu-card-primary:hover .chess-menu-card-go { transform: translateX(4px); }
+.chess-menu-card-secondary {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 0;
+  padding: 0.6rem 0.9rem;
+  border-color: rgb(52 52 52);
+  background: rgb(23 23 23);
+}
+.chess-menu-card-secondary > span { display: flex; flex-direction: column; gap: 0.1rem; }
+.chess-menu-card-secondary .chess-menu-card-icon { font-size: 1.6rem; opacity: 0.85; }
+.chess-menu-card-secondary .chess-menu-card-title { font-size: 0.95rem; font-weight: 600; color: rgb(212 212 212); }
+.chess-menu-card-secondary .chess-menu-card-sub,
+.chess-menu-card-secondary .chess-menu-card-stat { font-size: 0.75rem; }
+.chess-menu-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: rgb(192 132 252);
+  align-self: flex-start;
+}
+.chess-menu-history:hover { color: rgb(216 180 254); }
+.chess-menu-history svg,
+.chess-report-btn svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chess-menu-top {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgb(38 38 38);
+}
+
+/* --- Reports ----------------------------------------------------------------------------------- */
+.chess-report-btn { color: rgb(252 165 165); }
+.chess-report {
+  margin-top: 0.6rem;
+  padding: 0.8rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(127, 29, 29, 0.15);
+}
+.chess-report-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.chess-report-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.6rem 0.4rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgb(64 64 64);
+  background: rgb(23 23 23);
+  color: rgb(212 212 212);
+  font-size: 0.8rem;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.chess-report-kind svg {
+  width: 1.8rem;
+  height: 1.8rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chess-report-kind:hover:not(:disabled) { border-color: rgb(248 113 113); }
+.chess-report-kind[aria-checked="true"] {
+  border-color: rgb(239 68 68);
+  background: rgba(239, 68, 68, 0.15);
+  color: rgb(254 226 226);
+}
+.chess-report-kind.is-done { opacity: 0.45; cursor: default; }
+.chess-report-kind.is-done span::after { content: " ✓"; }
+.chess-report-comment {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(64 64 64);
+  background: rgb(10 10 10);
+  color: rgb(229 229 229);
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+/* --- Match history (/games/chess/history) ------------------------------------------------------ */
+.chess-history { display: flex; flex-direction: column; gap: 0.4rem; }
+.chess-history-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1rem minmax(0, 1fr) 3rem auto;
+  grid-template-areas: "res col opp delta date" "res col meta delta date";
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgb(38 38 38);
+  background: rgb(23 23 23);
+  transition: border-color 0.15s;
+}
+.chess-history-row:hover { border-color: rgb(147 51 234); }
+.chess-history-result { grid-area: res; font-weight: 700; font-size: 0.9rem; }
+.chess-history-row[data-outcome="win"] .chess-history-result { color: rgb(74 222 128); }
+.chess-history-row[data-outcome="lose"] .chess-history-result { color: rgb(248 113 113); }
+.chess-history-row[data-outcome="draw"] .chess-history-result { color: rgb(163 163 163); }
+.chess-history-row .chess-color-swatch { grid-area: col; }
+.chess-history-opp { grid-area: opp; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.chess-history-meta { grid-area: meta; font-size: 0.75rem; color: rgb(115 115 115); }
+.chess-history-delta { grid-area: delta; text-align: right; font-size: 0.85rem; color: rgb(216 180 254); }
+.chess-history-date { grid-area: date; font-size: 0.75rem; color: rgb(115 115 115); white-space: nowrap; }
+@media (max-width: 560px) {
+  .chess-history-row {
+    grid-template-columns: 4.5rem 1rem minmax(0, 1fr) 2.5rem;
+    grid-template-areas: "res col opp delta" "res col meta date";
+  }
+}
+
 .chess-menu-card-stat {
   font-size: 0.85rem;
   color: rgb(216 180 254);
@@ -340,6 +481,37 @@ html.chess-fullscreen footer {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+/* Network badge: online (quiet green), offline (red, crossed, counting down), our own socket
+   reconnecting (amber, pulsing). */
+.chess-player-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  color: rgb(74 222 128);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.chess-player-net[hidden] { display: none; }
+.chess-player-net svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.chess-player-net svg path { fill: none; }
+.chess-player-net .chess-net-cross { display: none; }
+.chess-player-net[data-state="online"] { opacity: 0.75; }
+.chess-player-net[data-state="offline"] { color: rgb(248 113 113); }
+.chess-player-net[data-state="offline"] .chess-net-cross { display: inline; }
+.chess-player-net[data-state="offline"] .chess-net-wave { opacity: 0.45; }
+.chess-player-net[data-state="reconnecting"] { color: rgb(251 191 36); animation: chess-net-pulse 1.2s ease-in-out infinite; }
+@keyframes chess-net-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .chess-player-net[data-state="reconnecting"] { animation: none; }
 }
 .chess-player-captured {
   flex: 1;

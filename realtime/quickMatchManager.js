@@ -34,6 +34,7 @@ const { pickPairs } = require("../lib/matchmaking");
 const durakElo = require("./durakElo");
 const liveMatchRegistry = require("./liveMatchRegistry");
 const { createSimpleLimiter } = require("../middleware/rateLimiters");
+const { isValidSpectatorEmote } = require("./spectatorEmotes");
 
 // Queueing is a low-frequency lobby action, same spirit as
 // durakRoomCreateLimiter - bounds a misbehaving client spamming "queue"
@@ -68,7 +69,21 @@ function sendError(ws, error) {
 // screen in the room; the page owns the pictures, the server only the closed set of ids.
 // chat: true - a text chat between the two players, shown to spectators as well ("chat"),
 // cleaned by lib/gameChat.js; the room keeps the last CHAT_HISTORY lines for whoever arrives late.
+// spectatorEmotes: true - a spectator may pick the icon that stands for them in the viewers'
+// pile (realtime/spectatorEmotes.js's closed set, as in online Durak): "setSpectatorEmote", and a
+// "spectators" message { count, emotes, yourEmoteId? } to everyone in the room on every change.
+// restrictions: (userId, kind) => null | { until: Date | null } - an admin's ban (chess:
+// db/gameBansRepo.js, synchronous). kind "online" refuses queueing and invite links with
+// { type: "error", error: "online-banned", until }, and a banned player already waiting in the
+// queue is never paired; kind "chat" refuses chat lines with "chat-banned". A game already on is
+// played to the end.
 // onRated: () => void - called after a finished rated game's new ratings are saved.
+// recorder: { begin(room) -> id, chat(room, line), finish(room, info) } - keeps a record of each
+// game (chess: db/chessGamesRepo.js). begin() runs as the game starts and returns the record's id
+// synchronously (the players get it as `gameId`, so a page can link to the game or report it while
+// it is still on); chat() sees every chat line; finish() gets { winnerSeat, draw, aborted, reason,
+// ratingsBefore: [n|null], ratingDeltas: [n]|null }. Each call is the recorder's to make safe: a
+// failure there is logged and never touches the game.
 // invites: true lets a player create a private link instead of queueing (createInvite /
 // cancelInvite, and peekInvite / joinInvite for whoever opens it), rated or not as the host chose
 // - see "Invites" below. playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
@@ -87,9 +102,34 @@ function createQuickMatchManager(config) {
   // Called once the ratings of a finished rated game are saved (chess republishes its top for the
   // bot's chat variables, db/chessTopRepo.js).
   const onRated = typeof config.onRated === "function" ? config.onRated : null;
+  const recorder = config.recorder || null;
+  const restrictedBy = typeof config.restrictions === "function" ? config.restrictions : null;
+  function restriction(userId, kind) {
+    if (!restrictedBy) return null;
+    try {
+      return restrictedBy(String(userId), kind) || null;
+    } catch (err) {
+      console.error(`[quickMatchManager:${game}] restrictions failed:`, err);
+      return null;
+    }
+  }
+  function sendBanned(ws, kind, ban) {
+    safeSend(ws, { type: "error", error: kind + "-banned", until: ban.until ? new Date(ban.until).toISOString() : null });
+  }
+  function record(fn, ...args) {
+    if (!recorder || typeof recorder[fn] !== "function") return undefined;
+    try {
+      return recorder[fn](...args);
+    } catch (err) {
+      console.error(`[quickMatchManager:${game}] recorder.${fn} failed:`, err);
+      return undefined;
+    }
+  }
   const invitesEnabled = !!config.invites;
   const stickerIds = new Set(config.stickers || []);
   const chatEnabled = !!config.chat;
+  const spectatorEmotesEnabled = !!config.spectatorEmotes;
+  const spectatorEmoteLimiter = createSimpleLimiter({ windowMs: 4000, max: 6 });
   const CHAT_HISTORY = 50;
   // Bursts, not a conversation's pace: a reaction or a line now and then goes through, a script
   // flooding the opponent's screen does not.
@@ -235,20 +275,61 @@ function createQuickMatchManager(config) {
     lobbySockets.delete(ws);
     room.spectators.set(ws, meta);
     meta.watchRoomId = room.id;
+    meta.emoteId = "default";
     safeSend(
       ws,
       Object.assign({ type: mode === "tick" ? "tick" : "state", deadline: deadlinePayload(room) }, spectatorPayloadFor(room))
     );
     if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
+    safeSend(ws, presencePayload(room));
     sendChatHistory(ws, room);
+    broadcastSpectators(room);
     broadcastLobby();
+  }
+
+  // Who is watching, as the pile of icons draws it. Each spectator also hears which icon is theirs.
+  function broadcastSpectators(room) {
+    if (!spectatorEmotesEnabled) return;
+    const emotes = [...room.spectators.values()].map((m) => m.emoteId || "default");
+    const payload = { type: "spectators", count: emotes.length, emotes };
+    for (const p of room.players) sendToPlayer(p, payload);
+    for (const [ws, m] of room.spectators) safeSend(ws, Object.assign({}, payload, { yourEmoteId: m.emoteId || "default" }));
+  }
+
+  function handleSetSpectatorEmote(ws, meta, emoteId) {
+    if (!isValidSpectatorEmote(emoteId)) return sendError(ws, "bad-request");
+    const room = meta.watchRoomId ? rooms.get(meta.watchRoomId) : null;
+    if (!room || !room.spectators.has(ws)) return sendError(ws, "not-spectating");
+    if (!spectatorEmoteLimiter(meta.userId)) return sendError(ws, "spectator-emote-rate-limited");
+    meta.emoteId = emoteId;
+    broadcastSpectators(room);
   }
 
   function handleLeaveWatch(ws, meta) {
     const room = meta.watchRoomId ? rooms.get(meta.watchRoomId) : null;
     meta.watchRoomId = null;
-    if (room && room.spectators.delete(ws)) broadcastLobby();
+    if (room && room.spectators.delete(ws)) {
+      broadcastSpectators(room);
+      broadcastLobby();
+    }
     enterLobby(ws, meta);
+  }
+
+  // Who of the two is online right now, and for a dropped one when the game is forfeited if they
+  // do not come back (forfeitAt, epoch ms) - so a page can mark the player and count down.
+  // Sent to both seats and the spectators on every change, and with every resume/watch.
+  function presencePayload(room) {
+    return {
+      type: "presence",
+      players: room.players.map((p) => ({ connected: !!p.connected, forfeitAt: p.connected ? null : p.forfeitAt || null })),
+      serverNow: Date.now(),
+    };
+  }
+
+  function broadcastPresence(room) {
+    const payload = presencePayload(room);
+    for (const p of room.players) sendToPlayer(p, payload);
+    for (const ws of room.spectators.keys()) safeSend(ws, payload);
   }
 
   function sendToPlayer(p, payload) {
@@ -459,15 +540,18 @@ function createQuickMatchManager(config) {
     if (room.readyCheck && room.readyCheck.timer) clearTimeout(room.readyCheck.timer);
     room.readyCheck = null;
     room.status = "playing";
+    room.startedAt = new Date();
     for (const p of room.players) userActiveRoom.set(p.userId, room.id);
     if (room.rated) {
       const userIds = room.players.map((p) => p.userId);
       room.preGameRatingsPromise = gameScoresRepo.getRatings(game, userIds, durakElo.DEFAULT_RATING);
     }
     refreshDeadline(room);
+    room.recordId = record("begin", room) || null;
     for (const p of room.players) {
       safeSend(p.ws, {
         type: "matched",
+        gameId: room.recordId,
         roomId: room.id,
         youAreSeat: p.seat,
         rated: room.rated,
@@ -476,6 +560,7 @@ function createQuickMatchManager(config) {
       });
     }
     broadcastState(room);
+    broadcastPresence(room);
     if (mode === "tick") startTick(room);
     broadcastLobby(); // room just entered playingRooms
     if (playerInfo) loadPlayersInfo(room);
@@ -522,7 +607,9 @@ function createQuickMatchManager(config) {
   function tryMatch(sizeChanged) {
     // Only players whose rating is known take part: matched as "300" before the read returns,
     // a 100 and a 300 who queue together would meet at once, which is what the window is for.
-    const ready = rated ? queue.filter((e) => typeof e.rating === "number") : queue.slice();
+    const ready = (rated ? queue.filter((e) => typeof e.rating === "number") : queue.slice()).filter(
+      (e) => !restriction(e.userId, "online")
+    );
     if (ready.length >= 2) {
       const now = Date.now();
       const pairs = pickPairs(
@@ -569,6 +656,8 @@ function createQuickMatchManager(config) {
   function handleQueue(ws, meta) {
     if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
     if (queue.some((e) => e.userId === meta.userId)) return sendError(ws, "already-queued");
+    const ban = restriction(meta.userId, "online");
+    if (ban) return sendBanned(ws, "online", ban);
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
     dropInviteOf(meta.userId, "cancelled");
     const entry = { userId: meta.userId, ws, meta, queuedAt: Date.now(), rating: queueRatings.get(meta.userId) };
@@ -626,6 +715,8 @@ function createQuickMatchManager(config) {
 
   function handleCreateInvite(ws, meta, opts) {
     if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
+    const ban = restriction(meta.userId, "online");
+    if (ban) return sendBanned(ws, "online", ban);
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
     const qIdx = queue.findIndex((e) => e.userId === meta.userId);
     if (qIdx >= 0) {
@@ -671,6 +762,8 @@ function createQuickMatchManager(config) {
     const inv = typeof code === "string" ? invites.get(code) : null;
     if (!inv) return sendError(ws, "invite-not-found");
     if (inv.hostUserId === meta.userId) return sendError(ws, "own-invite");
+    const ban = restriction(meta.userId, "online");
+    if (ban) return sendBanned(ws, "online", ban);
     if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
     if (!inv.hostWs || inv.hostWs.readyState !== 1 || inv.hostMeta.roomId || inv.hostMeta.watchRoomId) {
       return sendError(ws, "host-away");
@@ -737,6 +830,8 @@ function createQuickMatchManager(config) {
     if (!clean) return sendError(ws, "bad-request");
     const seated = seatedPlayerOf(ws, meta);
     if (!seated) return sendError(ws, "not-playing");
+    const chatBan = restriction(meta.userId, "chat");
+    if (chatBan) return sendBanned(ws, "chat", chatBan);
     if (!chatLimiter(meta.userId)) return sendError(ws, "chat-rate-limited");
     const { room, player } = seated;
     const line = { seat: player.seat, name: player.meta.displayName, text: clean, at: Date.now() };
@@ -744,6 +839,7 @@ function createQuickMatchManager(config) {
     room.chat.push(line);
     if (room.chat.length > CHAT_HISTORY) room.chat.splice(0, room.chat.length - CHAT_HISTORY);
     broadcastToRoom(room, Object.assign({ type: "chat" }, line));
+    record("chat", room, Object.assign({ userId: player.userId }, line));
   }
 
   function sendChatHistory(ws, room) {
@@ -811,9 +907,14 @@ function createQuickMatchManager(config) {
     }
 
     let deltas = null;
+    let ratingsBefore = [null, null];
     if (room.rated && !aborted) {
       try {
         const ratings = await room.preGameRatingsPromise;
+        ratingsBefore = room.players.map((p) => {
+          const r = ratings.get(String(p.userId));
+          return typeof r === "number" ? r : null;
+        });
         const entries = room.players.map((p) => ({
           rating: ratings.get(String(p.userId)),
           place: isDraw ? 1 : p.seat === winnerSeat ? 1 : 2,
@@ -839,6 +940,15 @@ function createQuickMatchManager(config) {
       if (deltas) payload.ratingDelta = deltas[i];
       sendToPlayer(room.players[i], payload);
     }
+
+    record("finish", room, {
+      winnerSeat: isDraw || aborted ? null : winnerSeat,
+      draw: !!isDraw && !aborted,
+      aborted,
+      reason,
+      ratingsBefore,
+      ratingDeltas: deltas,
+    });
 
     if (!aborted) {
       try {
@@ -900,6 +1010,8 @@ function createQuickMatchManager(config) {
         return stickerIds.size ? handleSticker(ws, meta, msg.stickerId) : undefined;
       case "chat":
         return chatEnabled ? handleChat(ws, meta, msg.text) : undefined;
+      case "setSpectatorEmote":
+        return spectatorEmotesEnabled ? handleSetSpectatorEmote(ws, meta, msg.emoteId) : undefined;
       case "createInvite":
         return invitesEnabled ? handleCreateInvite(ws, meta, msg) : undefined;
       case "cancelInvite":
@@ -926,7 +1038,10 @@ function createQuickMatchManager(config) {
     if (meta.watchRoomId) {
       const watched = rooms.get(meta.watchRoomId);
       meta.watchRoomId = null;
-      if (watched && watched.spectators.delete(ws)) broadcastLobby();
+      if (watched && watched.spectators.delete(ws)) {
+        broadcastSpectators(watched);
+        broadcastLobby();
+      }
     }
 
     const room = meta.roomId ? rooms.get(meta.roomId) : null;
@@ -961,8 +1076,10 @@ function createQuickMatchManager(config) {
 
     player.connected = false;
     player.ws = null;
+    player.forfeitAt = Date.now() + disconnectGraceMs;
     const opponent = room.players[otherSeat(player.seat)];
-    sendToPlayer(opponent, { type: "opponentDisconnected" });
+    sendToPlayer(opponent, { type: "opponentDisconnected", forfeitAt: player.forfeitAt });
+    broadcastPresence(room);
     if (mode === "tick") pauseTick(room);
     broadcastLobby(); // freshens this room's "connected" badge for spectators/lobby viewers
 
@@ -977,6 +1094,7 @@ function createQuickMatchManager(config) {
   function sendResume(ws, room, player) {
     safeSend(ws, {
       type: "matched",
+      gameId: room.recordId || null,
       roomId: room.id,
       youAreSeat: player.seat,
       rated: room.rated,
@@ -990,6 +1108,11 @@ function createQuickMatchManager(config) {
       spectatorCount: room.spectators.size,
     });
     if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
+    safeSend(ws, presencePayload(room));
+    if (spectatorEmotesEnabled) {
+      const emotes = [...room.spectators.values()].map((m) => m.emoteId || "default");
+      safeSend(ws, { type: "spectators", count: emotes.length, emotes });
+    }
     sendChatHistory(ws, room);
   }
 
@@ -1026,12 +1149,14 @@ function createQuickMatchManager(config) {
         player.ws = ws;
         player.meta = meta;
         player.connected = true;
+        player.forfeitAt = null;
         if (player.disconnectTimer) {
           clearTimeout(player.disconnectTimer);
           player.disconnectTimer = null;
         }
         const opponent = room.players[otherSeat(player.seat)];
         sendToPlayer(opponent, { type: "opponentReconnected" });
+        broadcastPresence(room);
         if (mode === "tick") resumeTick(room);
         sendResume(ws, room, player);
         broadcastLobby();
@@ -1046,7 +1171,18 @@ function createQuickMatchManager(config) {
     if (invitesEnabled && !watchOnly) inviteHostBack(ws, meta);
   }
 
-  return { handleConnection };
+  // The engine state of a game still being played, looked up by its record id (recorder.begin's
+  // return) - for a route that needs what only the live game knows yet (a cheating report during
+  // the game needs the moves played so far). null once the game is over.
+  function liveStateByRecordId(recordId) {
+    if (!recordId) return null;
+    for (const room of rooms.values()) {
+      if (room.status === "playing" && room.recordId && String(room.recordId) === String(recordId)) return room.state;
+    }
+    return null;
+  }
+
+  return { handleConnection, liveStateByRecordId };
 }
 
 module.exports = { createQuickMatchManager };

@@ -31,11 +31,8 @@
   // sees (the embedded game page's own copy has none - see spectatorCluster.ejs's
   // header comment) - fed entirely over postMessage from whichever match is
   // currently embedded, since this page has no live room connection of its
-  // own. Only Durak's embedded page actually sends "spectatorEmoteState"
-  // (see its own postMessage call) - Battleship/chess don't have
-  // a per-spectator skin, so their spectator count there just never updates
-  // this cluster (a pre-existing, lower-stakes gap, not something this change
-  // fixes for those three).
+  // own. Durak's and chess's embedded pages send "spectatorEmoteState"; Battleship has no
+  // per-spectator skin, so its spectator count never reaches this cluster.
   const spectatorCluster = window.initSpectatorCluster ? window.initSpectatorCluster() : { update: function () {} };
   const spectatorEmotePicker = window.initSpectatorEmotePicker
     ? window.initSpectatorEmotePicker({
@@ -68,6 +65,10 @@
   // Auto-advance off + a match ended => we're holding on the frozen final board
   // waiting for the viewer to pick the next one. Suppresses auto-load until then.
   let awaitingManualPick = false;
+  // ?game=<id>&room=<roomId>: a game page's "watch" link asked for this one match. Honoured on
+  // the first feed that has it; a match already over by then falls back to the usual random pick.
+  const params = new URLSearchParams(location.search);
+  let requested = params.get("room") ? { game: params.get("game") || null, roomId: params.get("room") } : null;
 
   const AUTO_SWITCH_KEY = "watchHubAutoSwitch";
   let autoSwitch = readAutoSwitchPref();
@@ -198,6 +199,15 @@
     renderList();
 
     if (endedRoomId && !matches.some((m) => m.roomId === endedRoomId)) endedRoomId = null;
+
+    if (requested) {
+      const want = matches.find((m) => m.roomId === requested.roomId && (!requested.game || m.game === requested.game));
+      requested = null;
+      if (want) {
+        loadMatch(want);
+        return;
+      }
+    }
 
     if (!matches.length) {
       // Nothing live at all - drop any frozen board and show the waiting panel.

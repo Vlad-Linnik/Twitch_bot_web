@@ -103,7 +103,9 @@
   }
 
   // --- Game state -------------------------------------------------------------------------------
-  let mode = null; // "computer" | "online" | "spectate"
+  let mode = null; // "sandbox" | "computer" | "online" | "spectate" | "review"
+  // The online game's record id (db/chessGamesRepo.js), from "matched": what a report is about.
+  let gameId = null;
   let pos = new Chess.Position();
   let moves = [];
   let sans = [];
@@ -120,6 +122,13 @@
   let avatars = { w: "", b: "" };
   // Online only: a number, null for a player with no rated game yet, undefined while unknown.
   let ratings = { w: undefined, b: undefined };
+  // Online and spectating only: whether each side is connected, from the server's "presence".
+  // { connected, forfeitAt } where forfeitAt is on performance.now()'s clock; null = not shown.
+  let presence = { w: null, b: null };
+  // Our own socket is down (the page is reconnecting): our own badge says so, whatever the
+  // server last told us.
+  let selfOffline = false;
+  let netTimer = null;
 
   // Computer
   let level = 5;
@@ -438,6 +447,7 @@
       const r = ratings[color];
       bar.querySelector(".chess-player-rating").textContent =
         typeof r === "number" ? "(" + r + ")" : r === null ? "(" + i18n.newPlayer + ")" : "";
+      renderNet(bar, color);
       const capturedEl = bar.querySelector(".chess-player-captured");
       capturedEl.textContent = "";
       const enemy = color === "w" ? "b" : "w";
@@ -529,6 +539,7 @@
     const canSend = mode === "online" && !gameOver;
     stickersEl.hidden = !canSend;
     chatFormEl.hidden = !canSend;
+    renderBans();
   }
 
   function showSocialError(text) {
@@ -576,6 +587,7 @@
 
   function renderControls() {
     renderSocial();
+    renderReport();
     const playing = !gameOver;
     btn.takeback.hidden = mode !== "computer" || !playing;
     btn.takeback.disabled = !canTakeBack();
@@ -585,6 +597,68 @@
     btn.offerDraw.disabled = offer === mySeat || moves.length < 2;
     $("chess-draw-sent").hidden = !(playing && offer === mySeat);
     $("chess-draw-offer").hidden = !(playing && offer === (mySeat ^ 1));
+  }
+
+  // The network badge next to a name. Hidden outside online play and after the game ends - the
+  // server stops reporting presence once the room is gone.
+  function renderNet(bar, color) {
+    const el = bar.querySelector(".chess-player-net");
+    if (!el) return;
+    let p = presence[color];
+    const live = (mode === "online" || mode === "spectate") && !gameOver;
+    const own = mode === "online" && color === myColor;
+    if (!live || (!p && !own)) {
+      el.hidden = true;
+      return;
+    }
+    if (own && selfOffline) p = { state: "reconnecting" };
+    else if (!p) p = { connected: true };
+    const state = p.state || (p.connected ? "online" : "offline");
+    el.hidden = false;
+    el.dataset.state = state;
+    const timeEl = el.querySelector(".chess-player-net-time");
+    let title = i18n.net.online;
+    timeEl.textContent = "";
+    if (state === "reconnecting") title = i18n.net.reconnecting;
+    else if (state === "offline") {
+      const sec = p.forfeitAt != null ? Math.max(0, Math.ceil((p.forfeitAt - performance.now()) / 1000)) : null;
+      if (sec != null) timeEl.textContent = fmtCountdown(sec);
+      title = fill(i18n.net.offlineTpl, { s: sec != null ? sec : "?" });
+    }
+    el.title = title;
+    el.setAttribute("aria-label", title);
+  }
+
+  function fmtCountdown(sec) {
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+
+  // The opponent's countdown, in the badge and the banner, while somebody is away.
+  function renderNetAll() {
+    for (const bar of [bars.top, bars.bottom]) renderNet(bar, bar.dataset.color);
+    const opp = myColor === "w" ? "b" : "w";
+    const op = mode === "online" && !gameOver ? presence[opp] : null;
+    const away = !!(op && !op.connected);
+    $("chess-opponent-banner").hidden = !away;
+    const cd = $("chess-opponent-countdown");
+    if (cd) {
+      cd.textContent =
+        away && op.forfeitAt != null
+          ? fill(i18n.net.forfeitTpl, { time: fmtCountdown(Math.max(0, Math.ceil((op.forfeitAt - performance.now()) / 1000))) })
+          : "";
+    }
+    const anyAway = ["w", "b"].some((c) => presence[c] && !presence[c].connected);
+    if (anyAway && !gameOver && !netTimer) netTimer = setInterval(renderNetAll, 250);
+    else if ((!anyAway || gameOver) && netTimer) {
+      clearInterval(netTimer);
+      netTimer = null;
+    }
+  }
+
+  function resetPresence() {
+    presence = { w: null, b: null };
+    if (netTimer) clearInterval(netTimer);
+    netTimer = null;
   }
 
   function render(animate) {
@@ -1279,6 +1353,7 @@
     names = { [myColor]: myName, [opp]: fill(i18n.computerTpl, { level }) };
     avatars = { [myColor]: myAvatar, [opp]: "" };
     ratings = { w: undefined, b: undefined };
+    resetPresence();
     clockSnap = null;
     hideResult();
     promotionEl.hidden = true;
@@ -1334,6 +1409,8 @@
     chatUnread = 0;
     renderChatToggle();
     $("chess-unrated-badge").hidden = true;
+    resetPresence();
+    resetReports();
     premoves = [];
     arrows.clear();
     marks.clear();
@@ -1468,7 +1545,10 @@
 
   // The menu: the board back at the start, free for either side to move.
   function backToSetup() {
+    // Leaving a reviewed game: the address goes back to the page's own.
+    if (mode === "review" && /\/games\/chess\/game\//.test(location.pathname)) history.replaceState(null, "", "/games/chess");
     mode = "sandbox";
+    gameId = null;
     gameOver = false;
     thinking = false;
     thinkId++;
@@ -1485,6 +1565,7 @@
     names = { w: "", b: "" };
     avatars = { w: "", b: "" };
     ratings = { w: undefined, b: undefined };
+    resetPresence();
     hideResult();
     promotionEl.hidden = true;
     $("chess-opponent-banner").hidden = true;
@@ -1504,6 +1585,7 @@
   function finishOnline(msg) {
     gameOver = true;
     premoves = [];
+    renderNetAll();
     const reason = msg.reason || (serverState && serverState.result && serverState.result.reason) || "";
     let title;
     let outcome;
@@ -1558,7 +1640,8 @@
     client = window.createQuickMatchClient(wsPath);
     if (!embedRoom) {
       window.wireQuickMatchQueueDisplay(client, { countEl: $("chess-queue-count"), timeEl: $("chess-queue-time") });
-      window.wireQuickMatchLobby(client, { watchable: true });
+      // Watching goes through the /games/watch hub, which opens exactly the game clicked.
+      window.wireQuickMatchLobby(client, { watchHref: (r) => "/games/watch?game=chess&room=" + encodeURIComponent(r.id) });
       window.wireQuickMatchReadyCheck(client);
       window.wireQuickMatchSpectating(client, {
         badgeEl: $("chess-spectating-badge"),
@@ -1570,9 +1653,10 @@
         },
       });
     }
-    window.wireQuickMatchSpectatorCluster(client);
+    wireSpectators();
 
     client.on("matched", (msg) => {
+      gameId = typeof msg.gameId === "string" ? msg.gameId : null;
       mySeat = msg.youAreSeat;
       myColor = mySeat === 0 ? "w" : "b";
       orientation = myColor;
@@ -1681,6 +1765,16 @@
     client.on("error", (msg) => {
       const e = msg && msg.error;
       if (e === "chat-rate-limited" || e === "sticker-rate-limited") showSocialError(socialErrorEl.dataset.rate);
+      if (e === "chat-banned" || e === "online-banned") {
+        const kind = e === "chat-banned" ? "chat" : "online";
+        bans[kind] = msg.until || "forever";
+        if (kind === "chat") showSocialError(banText("chat", bans.chat));
+        else if (inMenu()) {
+          onlinePanel("idle");
+          menuView("online");
+        }
+        renderBans();
+      }
     });
     for (const b of stickersEl.querySelectorAll("[data-sticker-id]")) {
       b.addEventListener("click", () => {
@@ -1696,11 +1790,27 @@
       chatInputEl.value = "";
     });
 
-    client.on("opponentDisconnected", () => {
-      $("chess-opponent-banner").hidden = false;
+    // Seat 0 is white. forfeitAt is the server's clock: carried over to ours through serverNow.
+    client.on("presence", (msg) => {
+      if ((mode !== "online" && mode !== "spectate") || !Array.isArray(msg.players)) return;
+      const now = performance.now();
+      msg.players.forEach((p, seat) => {
+        if (!p) return;
+        const forfeitAt =
+          !p.connected && typeof p.forfeitAt === "number" && typeof msg.serverNow === "number"
+            ? now + (p.forfeitAt - msg.serverNow)
+            : null;
+        presence[seat === 0 ? "w" : "b"] = { connected: !!p.connected, forfeitAt };
+      });
+      renderNetAll();
     });
-    client.on("opponentReconnected", () => {
-      $("chess-opponent-banner").hidden = true;
+    client.on("_close", () => {
+      selfOffline = true;
+      renderNetAll();
+    });
+    client.on("_open", () => {
+      selfOffline = false;
+      renderNetAll();
     });
 
     if (!embedRoom) {
@@ -1719,6 +1829,257 @@
       window.wireQuickMatchEmbeddedSpectator(client, { roomId: embedRoom });
     }
     client.connect();
+  }
+
+  // --- Admin bans (db/gameBansRepo.js) -------------------------------------------------------------
+  // The page knows the visitor's bans from the server's render (data-ban-*), and the socket repeats
+  // them as "online-banned" / "chat-banned" errors when one bites, with the end date.
+  const bans = { online: root.dataset.banOnline || "", chat: root.dataset.banChat || "" };
+
+  function banText(kind, until) {
+    const when =
+      !until || until === "forever"
+        ? i18n.ban.forever
+        : fill(i18n.ban.untilTpl, { date: new Date(until).toLocaleString(document.documentElement.lang || undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) });
+    return fill(kind === "online" ? i18n.ban.onlineTpl : i18n.ban.chatTpl, { until: when });
+  }
+
+  // A ban that has run out while the page was open no longer counts.
+  function banActive(kind) {
+    const v = bans[kind];
+    if (!v) return false;
+    if (v === "forever") return true;
+    if (new Date(v).getTime() > Date.now()) return true;
+    bans[kind] = "";
+    return false;
+  }
+
+  function renderBans() {
+    const notice = $("chess-ban-notice");
+    if (!notice) return;
+    const online = banActive("online");
+    notice.hidden = !online;
+    if (online) notice.textContent = banText("online", bans.online);
+    const queueBtn = $("chess-queue-button");
+    const inviteBtn = $("chess-invite-create");
+    if (queueBtn) queueBtn.disabled = online;
+    if (inviteBtn) inviteBtn.disabled = online;
+    const chatInput = $("chess-chat-input");
+    if (chatInput) {
+      const chat = banActive("chat");
+      chatInput.disabled = chat;
+      chatInput.placeholder = chat ? banText("chat", bans.chat) : chatInput.getAttribute("aria-label");
+    }
+  }
+
+  // --- Spectators ---------------------------------------------------------------------------------
+  // The pile of viewer icons, each spectator's own pick among realtime/spectatorEmotes.js's set.
+  // Inside the /games/watch hub the hub draws the pile and the picker beside the frame (this page
+  // has no margin there), so this page only reports to it and relays the hub's picks back.
+  const isHubEmbed = !!(embedRoom && window.parent && window.parent !== window);
+  function postToHub(msg) {
+    try {
+      window.parent.postMessage(Object.assign({ roomId: embedRoom }, msg), location.origin);
+    } catch (_) {
+      /* same-origin frame: does not throw */
+    }
+  }
+  function wireSpectators() {
+    if (isHubEmbed) {
+      client.on("spectators", (msg) => {
+        postToHub({
+          type: "spectatorEmoteState",
+          spectatorEmotes: msg.emotes || [],
+          yourEmoteId: msg.yourEmoteId || null,
+          isSpectating: mode === "spectate" && !!msg.yourEmoteId,
+        });
+      });
+      window.addEventListener("message", (event) => {
+        if (event.origin !== location.origin) return;
+        const m = event.data;
+        if (m && m.type === "setSpectatorEmote" && typeof m.emoteId === "string") client.send("setSpectatorEmote", { emoteId: m.emoteId });
+      });
+      return;
+    }
+    const picker = window.initSpectatorEmotePicker
+      ? window.initSpectatorEmotePicker({ onSelect: (emoteId) => client.send("setSpectatorEmote", { emoteId }) })
+      : { show() {}, hide() {} };
+    window.wireQuickMatchSpectatorCluster(client, {
+      onSpectators: (msg) => {
+        if (mode === "spectate" && msg.yourEmoteId) picker.show(msg.yourEmoteId);
+        else picker.hide();
+      },
+      onReset: () => picker.hide(),
+    });
+  }
+
+  // --- Reports ------------------------------------------------------------------------------------
+  // A player reports the opponent: an insult in the chat, or cheating. During an online game, after
+  // it, and on the game's own page (review) for its two players.
+  const reportBtn = $("chess-report-btn");
+  const reportEl = $("chess-report");
+  const reportMsgEl = $("chess-report-msg");
+  const reportSendEl = $("chess-report-send");
+  const reportCommentEl = $("chess-report-comment");
+  const csrf = root.dataset.csrf || "";
+  let reportKind = null;
+  let reportedKinds = new Set();
+  let reportBusy = false;
+
+  function reportGameId() {
+    if (mode === "online" && gameId && mySeat >= 0) return gameId;
+    if (mode === "review" && review && review.mySeat >= 0) return review.id;
+    return null;
+  }
+
+  function renderReport() {
+    const id = reportGameId();
+    reportBtn.hidden = !id || !csrf;
+    if (reportBtn.hidden) reportEl.hidden = true;
+    reportBtn.setAttribute("aria-expanded", String(!reportEl.hidden));
+    for (const b of reportEl.querySelectorAll("[data-report-kind]")) {
+      const k = b.dataset.reportKind;
+      const done = reportedKinds.has(k);
+      b.disabled = done;
+      b.classList.toggle("is-done", done);
+      b.setAttribute("aria-checked", String(reportKind === k));
+    }
+    reportSendEl.disabled = reportBusy || !reportKind || reportedKinds.has(reportKind);
+  }
+
+  function showReportMsg(text, ok) {
+    reportMsgEl.textContent = text;
+    reportMsgEl.hidden = !text;
+    reportMsgEl.className = "text-xs mt-2 " + (ok ? "text-emerald-300" : "text-amber-300");
+  }
+
+  // A short rising "sent" chime, made on the spot: no file to load for a sound heard rarely.
+  function playReportSound() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const vol = 0.18 * (window.gameVolume ? window.gameVolume.get() : 1);
+      if (vol <= 0) return;
+      const now = ctx.currentTime;
+      [[660, 0], [990, 0.09], [1320, 0.18]].forEach(([freq, at]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + at);
+        gain.gain.setValueAtTime(0.0001, now + at);
+        gain.gain.exponentialRampToValueAtTime(vol, now + at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.22);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + at);
+        osc.stop(now + at + 0.25);
+      });
+      setTimeout(() => ctx.close(), 800);
+    } catch (_) {
+      /* no sound is fine */
+    }
+  }
+
+  function resetReports() {
+    reportKind = null;
+    reportedKinds = new Set();
+    reportBusy = false;
+    reportCommentEl.value = "";
+    reportEl.hidden = true;
+    showReportMsg("", true);
+  }
+
+  reportBtn.addEventListener("click", () => {
+    reportEl.hidden = !reportEl.hidden;
+    if (!reportEl.hidden) showReportMsg("", true);
+    renderReport();
+  });
+  $("chess-report-cancel").addEventListener("click", () => {
+    reportEl.hidden = true;
+    renderReport();
+  });
+  for (const b of reportEl.querySelectorAll("[data-report-kind]")) {
+    b.addEventListener("click", () => {
+      reportKind = b.dataset.reportKind;
+      showReportMsg("", true);
+      renderReport();
+    });
+  }
+  reportSendEl.addEventListener("click", async () => {
+    const id = reportGameId();
+    if (!id || !reportKind || reportBusy) return;
+    reportBusy = true;
+    renderReport();
+    const kind = reportKind;
+    try {
+      const body = new URLSearchParams({ _csrf: csrf, kind, comment: reportCommentEl.value });
+      const r = await fetch("/games/chess/game/" + encodeURIComponent(id) + "/report", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) {
+        reportedKinds.add(kind);
+        reportKind = null;
+        reportCommentEl.value = "";
+        playReportSound();
+        showReportMsg(i18n.report.sent, true);
+      } else {
+        if (data.error === "already-reported") reportedKinds.add(kind);
+        showReportMsg(i18n.report.errors[data.error] || i18n.report.errors.generic, false);
+      }
+    } catch (_) {
+      showReportMsg(i18n.report.errors.generic, false);
+    }
+    reportBusy = false;
+    renderReport();
+  });
+
+  // --- Review: a finished online game from the history (/games/chess/game/:id) -------------------
+  const reviewEl = document.getElementById("chess-review");
+  let review = null;
+  try {
+    review = reviewEl ? JSON.parse(reviewEl.textContent) : null;
+  } catch (_) {
+    review = null;
+  }
+
+  function enterReview() {
+    enterGame("review");
+    resetReports();
+    reportedKinds = new Set(review.reported || []);
+    mySeat = review.mySeat;
+    myColor = review.mySeat === 1 ? "b" : "w";
+    orientation = myColor;
+    const [pw, pb] = review.players;
+    names = { w: pw.displayName, b: pb.displayName };
+    avatars = { w: "", b: "" };
+    ratings = { w: pw.ratingBefore, b: pb.ratingBefore };
+    moves = review.moves.slice();
+    rebuildFromMoves();
+    gameOver = true;
+    clockSnap = null;
+    buildSquares();
+    const r = review.result || {};
+    const winner = r.winnerSeat === 0 ? "w" : r.winnerSeat === 1 ? "b" : null;
+    let title;
+    let outcome = "neutral";
+    if (r.draw || winner == null) [title, outcome] = [i18n.draw, review.mySeat >= 0 ? "draw" : "neutral"];
+    else if (review.mySeat >= 0) [title, outcome] = r.winnerSeat === review.mySeat ? [i18n.youWin, "win"] : [i18n.youLose, "lose"];
+    else title = winner === "w" ? i18n.whiteWins : i18n.blackWins;
+    resultEl.dataset.outcome = outcome;
+    $("chess-result-title").textContent = title;
+    $("chess-result-reason").textContent = reasonText(r.reason);
+    const mine = review.mySeat >= 0 ? review.players[review.mySeat] : null;
+    $("chess-result-extra").textContent =
+      mine && typeof mine.ratingDelta === "number" ? fill(i18n.ratingTpl, { delta: (mine.ratingDelta >= 0 ? "+" : "") + mine.ratingDelta }) : "";
+    resultEl.hidden = false;
+    btn.playAgain.hidden = true;
+    const when = review.startedAt ? new Date(review.startedAt).toLocaleString(document.documentElement.lang || undefined) : "";
+    setStatus(i18n.reviewTitle + (when ? " · " + when : ""), false);
+    render(false);
   }
 
   // --- Buttons ------------------------------------------------------------------------------------
@@ -1804,8 +2165,11 @@
   if (embedRoom) {
     showScreen("game");
     btn.flip.hidden = false;
+  } else if (review) {
+    enterReview();
   } else {
     backToSetup();
   }
+  renderBans();
   setupOnline();
 })();

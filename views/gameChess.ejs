@@ -13,6 +13,9 @@
   <div id="chess-root"
        data-ws-path="<%= user ? '/ws/chess' : '' %>"
        data-watch-room="<%= embedWatch || '' %>"
+       data-csrf="<%= locals.csrfToken || '' %>"
+       data-ban-online="<%= locals.myBans && myBans.online ? (myBans.online.until ? new Date(myBans.online.until).toISOString() : 'forever') : '' %>"
+       data-ban-chat="<%= locals.myBans && myBans.chat ? (myBans.chat.until ? new Date(myBans.chat.until).toISOString() : 'forever') : '' %>"
        data-me="<%= user ? (user.displayName || user.login) : '' %>"
        data-me-avatar="<%= user && user.avatarUrl ? user.avatarUrl : '' %>"
        data-my-rating="<%= user ? (typeof locals.myRating === 'number' ? locals.myRating : 'new') : '' %>"
@@ -28,6 +31,7 @@
           <span class="chess-player-dot" aria-hidden="true"></span>
           <img class="chess-player-avatar" hidden alt="" referrerpolicy="no-referrer" />
           <span class="chess-player-name"></span>
+          <span class="chess-player-net" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chess-net-wave" d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.6"/><path class="chess-net-cross" d="M4 3l16 18"/></svg><span class="chess-player-net-time"></span></span>
           <span class="chess-player-rating"></span>
           <span class="chess-player-captured"></span>
           <span class="chess-clock" hidden></span>
@@ -59,6 +63,7 @@
           <span class="chess-player-dot" aria-hidden="true"></span>
           <img class="chess-player-avatar" hidden alt="" referrerpolicy="no-referrer" />
           <span class="chess-player-name"></span>
+          <span class="chess-player-net" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chess-net-wave" d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.6"/><path class="chess-net-cross" d="M4 3l16 18"/></svg><span class="chess-player-net-time"></span></span>
           <span class="chess-player-rating"></span>
           <span class="chess-player-captured"></span>
           <span class="chess-clock" hidden></span>
@@ -99,9 +104,10 @@
           </div>
           <% } %>
 
-          <%# Home: the two ways to play, equal blocks. %>
+          <%# Home: online play first and large - it is what the page is for - the computer as a
+              smaller second choice, then the rating table, without a click. %>
           <div id="chess-menu-home" class="chess-menu-home">
-            <button type="button" id="chess-open-online" class="chess-menu-card">
+            <button type="button" id="chess-open-online" class="chess-menu-card chess-menu-card-primary">
               <span class="chess-menu-card-icon" aria-hidden="true">&#9822;&#65038;</span>
               <span class="chess-menu-card-title"><%= t('games.chess.menuOnlineTitle') %></span>
               <span class="chess-menu-card-sub"><%= t('games.chess.menuOnlineSub', { control: tcLong }) %></span>
@@ -110,13 +116,28 @@
               <% } else { %>
                 <span class="chess-menu-card-stat"><%= t('games.chess.menuOnlineLogin') %></span>
               <% } %>
+              <span class="chess-menu-card-go" aria-hidden="true">&rarr;</span>
             </button>
-            <button type="button" id="chess-open-bot" class="chess-menu-card">
+            <button type="button" id="chess-open-bot" class="chess-menu-card chess-menu-card-secondary">
               <span class="chess-menu-card-icon" aria-hidden="true">&#9819;&#65038;</span>
-              <span class="chess-menu-card-title"><%= t('games.chess.menuBotTitle') %></span>
-              <span class="chess-menu-card-sub"><%= t('games.chess.menuBotSub') %></span>
-              <span id="chess-best-level" hidden class="chess-menu-card-stat" data-tpl="<%= t('games.chess.bestLevelTpl') %>"></span>
+              <span class="min-w-0">
+                <span class="chess-menu-card-title"><%= t('games.chess.menuBotTitle') %></span>
+                <span class="chess-menu-card-sub"><%= t('games.chess.menuBotSub') %></span>
+                <span id="chess-best-level" hidden class="chess-menu-card-stat" data-tpl="<%= t('games.chess.bestLevelTpl') %>"></span>
+              </span>
             </button>
+            <% if (user) { %>
+              <a href="/games/chess/history" class="chess-menu-history">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2"/></svg>
+                <%= t('games.chess.history.title') %>
+              </a>
+            <% } %>
+            <% if (!embedWatch) { %>
+            <div class="chess-menu-top">
+              <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('games.chess.leaderboardTitle') %></p>
+              <%- include('partials/chessLeaderboard', { leaderboard: leaderboard }) %>
+            </div>
+            <% } %>
           </div>
 
           <%# Against the bot: level and colour. %>
@@ -155,9 +176,10 @@
             <h2 class="text-lg font-semibold text-neutral-100"><%= t('games.chess.menuOnlineTitle') %></h2>
             <p class="text-sm text-neutral-500 mt-1 mb-4"><%= t('games.chess.onlineDesc', { control: tcLong }) %></p>
             <% if (user) { %>
+              <p id="chess-ban-notice" hidden class="mb-3 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-200 text-sm"></p>
               <div id="chess-online-idle">
                 <button type="button" id="chess-queue-button"
-                        class="w-full px-6 py-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold transition-colors"><%= t('games.quickMatch.findOpponent') %></button>
+                        class="w-full px-6 py-3 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-purple-600 text-white font-semibold transition-colors"><%= t('games.quickMatch.findOpponent') %></button>
                 <div class="mt-5 pt-4 border-t border-neutral-800">
                   <p class="text-sm font-medium text-neutral-200"><%= t('games.chess.inviteTitle') %></p>
                   <p class="text-xs text-neutral-500 mb-3"><%= t('games.chess.inviteDesc') %></p>
@@ -166,7 +188,7 @@
                       <input type="checkbox" id="chess-invite-rated" checked class="accent-purple-500" /> <%= t('games.chess.inviteRated') %>
                     </label>
                     <button type="button" id="chess-invite-create"
-                            class="px-4 py-2 rounded-lg border border-neutral-700 text-neutral-200 hover:bg-neutral-800 text-sm transition-colors"><%= t('games.chess.inviteCreate') %></button>
+                            class="px-4 py-2 rounded-lg border border-neutral-700 text-neutral-200 hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed text-sm transition-colors"><%= t('games.chess.inviteCreate') %></button>
                   </div>
                 </div>
                 <%- include('partials/quickMatchLobby') %>
@@ -196,12 +218,6 @@
                  class="block text-center px-5 py-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold transition-colors"><%= t('games.chess.loginRequired') %></a>
             <% } %>
 
-            <% if (!embedWatch) { %>
-            <div class="mt-5 pt-4 border-t border-neutral-800">
-              <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('games.chess.leaderboardTitle') %></p>
-              <%- include('partials/chessLeaderboard', { leaderboard: leaderboard }) %>
-            </div>
-            <% } %>
           </div>
 
           <div class="chess-menu-foot">
@@ -213,7 +229,7 @@
         <%# --- The game ------------------------------------------------------------------------ %>
         <div id="chess-play" hidden class="chess-play">
           <div id="chess-opponent-banner" hidden class="mb-3 px-3 py-2 rounded-lg bg-amber-500/15 text-amber-300 text-sm text-center">
-            <%= t('games.quickMatch.opponentDisconnected') %>
+            <%= t('games.quickMatch.opponentDisconnected') %> <span id="chess-opponent-countdown"></span>
           </div>
           <p id="chess-unrated-badge" hidden class="text-xs text-neutral-400 mb-2"><%= t('games.chess.unratedGame') %></p>
           <p id="chess-spectating-badge" hidden class="text-xs text-purple-400 mb-2"><%= t('games.quickMatch.spectatingBadge') %></p>
@@ -275,6 +291,32 @@
             <button type="button" id="chess-resign" class="chess-ctrl" hidden data-confirm="<%= t('games.chess.resignConfirm') %>"><span aria-hidden="true">⚑</span> <%= t('games.chess.resign') %></button>
             <button type="button" id="chess-flip" class="chess-ctrl" title="<%= t('games.chess.flip') %>"><span aria-hidden="true">⇅</span> <%= t('games.chess.flip') %></button>
             <button type="button" id="chess-stop-watching-btn" class="chess-ctrl" hidden><%= t('games.quickMatch.stopWatching') %></button>
+            <button type="button" id="chess-report-btn" class="chess-ctrl chess-report-btn" hidden aria-expanded="false" aria-controls="chess-report">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg> <%= t('games.chess.report.button') %>
+            </button>
+          </div>
+          <%# A report about the opponent: an insult in the chat, or cheating. Sent to the site's
+              admins (routes/games.js -> /admin/game-reports). %>
+          <div id="chess-report" hidden class="chess-report">
+            <p class="text-sm font-medium text-neutral-100 mb-2"><%= t('games.chess.report.title') %></p>
+            <div class="chess-report-kinds" role="radiogroup" aria-label="<%= t('games.chess.report.title') %>">
+              <button type="button" role="radio" data-report-kind="chat" class="chess-report-kind">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v4M12 14.2v.1"/></svg>
+                <span><%= t('games.chess.report.kindChat') %></span>
+              </button>
+              <button type="button" role="radio" data-report-kind="cheat" class="chess-report-kind">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01M9 16.5h6M3 12v3M21 12v3"/></svg>
+                <span><%= t('games.chess.report.kindCheat') %></span>
+              </button>
+            </div>
+            <textarea id="chess-report-comment" maxlength="500" rows="2" placeholder="<%= t('games.chess.report.commentPlaceholder') %>"
+                      class="chess-report-comment"></textarea>
+            <div class="flex items-center gap-2 mt-2">
+              <button type="button" id="chess-report-send" disabled
+                      class="px-3 py-1.5 rounded-md bg-red-600/85 hover:bg-red-600 disabled:opacity-40 text-white text-sm font-medium"><%= t('games.chess.report.send') %></button>
+              <button type="button" id="chess-report-cancel" class="px-3 py-1.5 rounded-md text-neutral-300 hover:bg-neutral-800 text-sm"><%= t('games.chess.report.cancel') %></button>
+            </div>
+            <p id="chess-report-msg" class="text-xs mt-2" hidden></p>
           </div>
           <p id="chess-draw-sent" hidden class="text-xs text-neutral-500 mt-2"><%= t('games.chess.drawOffered') %></p>
           <p class="text-xs text-neutral-500 mt-3 leading-relaxed"><%= t('games.chess.boardHint') %></p>
@@ -306,6 +348,32 @@
   blackWins: t('games.chess.blackWins'),
   newBestLevelTpl: t('games.chess.newBestLevelTpl'),
   ratingTpl: t('games.quickMatch.ratingChangeTpl'),
+  report: {
+    sent: t('games.chess.report.sent'),
+    already: t('games.chess.report.already'),
+    errors: {
+      'nothing-said': t('games.chess.report.errNothingSaid'),
+      'too-few-moves': t('games.chess.report.errTooFewMoves'),
+      'too-late': t('games.chess.report.errTooLate'),
+      'not-played': t('games.chess.report.errNotPlayed'),
+      'rate-limited': t('games.chess.report.errRateLimited'),
+      'already-reported': t('games.chess.report.already'),
+      generic: t('games.chess.report.errGeneric')
+    }
+  },
+  reviewTitle: t('games.chess.reviewTitle'),
+  ban: {
+    onlineTpl: t('games.chess.bannedOnlineTpl'),
+    chatTpl: t('games.chess.bannedChatTpl'),
+    untilTpl: t('games.chess.bannedUntilTpl'),
+    forever: t('games.chess.bannedForever')
+  },
+  net: {
+    online: t('games.chess.net.online'),
+    offlineTpl: t('games.chess.net.offlineTpl'),
+    reconnecting: t('games.chess.net.reconnecting'),
+    forfeitTpl: t('games.chess.net.forfeitTpl')
+  },
   reason: {
     checkmate: t('games.chess.reason.checkmate'),
     stalemate: t('games.chess.reason.stalemate'),
@@ -323,10 +391,12 @@
 }) %></script>
 
 <% if (!embedWatch && user) { %><%- include('partials/quickMatchReadyCheck') %><% } %>
-<%- include('partials/spectatorCluster') %>
+<%- include('partials/spectatorCluster', { withEmotePicker: !!embedWatch }) %>
+<% if (locals.review) { %><script type="application/json" id="chess-review"><%- safeJson(review) %></script><% } %>
 <%- include('partials/gameVolumeControl') %>
 <script src="<%= asset('/js/games/gameVolume.js') %>" defer></script>
 <script src="<%= asset('/js/games/spectatorCluster.js') %>" defer></script>
+<script src="<%= asset('/js/games/spectatorEmotePicker.js') %>" defer></script>
 <script src="<%= asset('/js/games/quickMatchClient.js') %>" defer></script>
 <script src="<%= asset('/js/games/engines/chessEngine.js') %>" defer></script>
 <script src="<%= asset('/js/games/chessEndArt.js') %>" defer></script>

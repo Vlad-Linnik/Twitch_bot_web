@@ -229,10 +229,13 @@
   // opts.watchable: a click on a row starts watching that match right here (the page must then
   // draw a spectator "state" itself - chess does). Without it the list is read-only and watching
   // goes through the /games/watch hub.
+  // opts.watchHref: (room) => url - each row is a link to that address instead (chess: the hub,
+  // opened on exactly that game).
   function wireQuickMatchLobby(client, opts) {
     const panel = document.getElementById("qm-lobby-panel");
     if (!panel) return; // this page didn't include the partial
-    const watchable = !!(opts && opts.watchable);
+    const watchHref = opts && typeof opts.watchHref === "function" ? opts.watchHref : null;
+    const watchable = !!(opts && opts.watchable) || !!watchHref;
     const queueCountEl = document.getElementById("qm-lobby-queue-count");
     const listEl = document.getElementById("qm-lobby-list");
     const listEmptyEl = document.getElementById("qm-lobby-list-empty");
@@ -246,8 +249,16 @@
       for (const r of rooms) {
         const li = document.createElement("li");
         li.dataset.qmLobbyRow = "1";
-        li.className = "flex items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2.5";
-        if (watchable) {
+        // A link row is an <a> inside the <li>, so the whole row is one ordinary link.
+        const row = watchHref ? document.createElement("a") : li;
+        if (watchHref) {
+          row.href = watchHref(r);
+          li.appendChild(row);
+        }
+        row.className = "flex items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2.5";
+        if (watchHref) {
+          row.className += " hover:border-purple-500/60 hover:bg-neutral-800 transition-colors";
+        } else if (watchable) {
           li.className += " cursor-pointer hover:border-purple-500/60 hover:bg-neutral-800 transition-colors";
           li.tabIndex = 0;
           li.setAttribute("role", "button");
@@ -277,12 +288,12 @@
           info.appendChild(countLine);
         }
 
-        li.append(info);
+        row.append(info);
         if (watchable) {
           const hint = document.createElement("span");
           hint.className = "shrink-0 text-xs text-purple-300";
           hint.textContent = watchLabel + " →";
-          li.append(hint);
+          row.append(hint);
         }
         listEl.appendChild(li);
       }
@@ -347,17 +358,31 @@
   // per-game rendering needed, just relay the number to the shared widget.
   // Reset to 0 on lobbyState, same reasoning as wireQuickMatchSpectating's
   // stop(): back in the lobby there's no active match's spectators to show.
-  function wireSpectatorCluster(client) {
+  // A game whose server sends "spectators" (quickMatchManager's spectatorEmotes: chess) draws
+  // each viewer's own icon from it; the count in state/tick is ignored from then on.
+  // opts.onSpectators(msg) / opts.onReset(): for the page's own emote picker.
+  function wireSpectatorCluster(client, opts) {
     if (!window.initSpectatorCluster) return;
     const cluster = window.initSpectatorCluster();
+    let emotes = null;
 
     function onStateLike(msg) {
+      if (emotes) return;
       if (msg && typeof msg.spectatorCount === "number") cluster.update(msg.spectatorCount);
     }
 
     client.on("state", onStateLike);
     client.on("tick", onStateLike);
-    client.on("lobbyState", () => cluster.update(0));
+    client.on("spectators", (msg) => {
+      emotes = Array.isArray(msg.emotes) ? msg.emotes : [];
+      cluster.update(emotes.length ? emotes : 0);
+      if (opts && opts.onSpectators) opts.onSpectators(msg);
+    });
+    client.on("lobbyState", () => {
+      emotes = null;
+      cluster.update(0);
+      if (opts && opts.onReset) opts.onReset();
+    });
   }
 
   // Embedded-spectator wiring for the cross-game hub (public/js/games/watch-hub.js).

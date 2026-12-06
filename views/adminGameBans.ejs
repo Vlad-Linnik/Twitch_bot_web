@@ -1,0 +1,49 @@
+<%- include('partials/head', { title: t('admin.title') + ' · ' + t('admin.tabGameBans') }) %>
+<%- include('partials/nav') %>
+
+<main class="pt-14 max-w-6xl mx-auto px-6 py-16">
+  <h1 class="text-3xl font-bold text-neutral-100 mb-1"><%= t('admin.title') %></h1>
+  <p class="text-neutral-500 text-sm mb-8"><%= t('admin.gameBans.intro') %></p>
+
+  <%- include('partials/adminTabs', { tab }) %>
+
+  <% if (flash) { %>
+    <p class="mb-4 px-3 py-2 rounded-lg text-sm <%= flash === 'banned' || flash === 'lifted' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300' %>">
+      <%= t('admin.gameBans.flash.' + (['banned', 'lifted', 'not-found', 'player-not-found', 'no-kind', 'bad-duration'].includes(flash) ? flash : 'not-found')) %>
+    </p>
+  <% } %>
+
+  <section class="mb-8 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+    <h2 class="text-sm font-semibold text-neutral-100 mb-1"><%= t('admin.gameBans.manualTitle') %></h2>
+    <p class="text-xs text-neutral-500 mb-3"><%= t('admin.gameBans.manualHint') %></p>
+    <%- include('partials/gameBanForm', { back: '/admin/game-bans', withPlayer: true, player: query }) %>
+  </section>
+
+  <section class="mb-8">
+    <h2 class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('admin.gameBans.activeTitle') %> (<%= active.length %>)</h2>
+    <% if (!active.length) { %>
+      <p class="text-neutral-500 text-sm py-4"><%= t('admin.gameBans.noneActive') %></p>
+    <% } else { %>
+      <div class="rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2 divide-y divide-neutral-800">
+        <% active.forEach(function (b) { %>
+          <%- include('partials/gameBanRow', { ban: b, back: '/admin/game-bans', showPlayer: true, lifted: false }) %>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+
+  <section>
+    <h2 class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('admin.gameBans.historyTitle') %></h2>
+    <% if (!history.length) { %>
+      <p class="text-neutral-500 text-sm py-4"><%= t('admin.gameBans.noHistory') %></p>
+    <% } else { %>
+      <div class="rounded-xl border border-neutral-800 bg-neutral-900/60 px-4 py-2 divide-y divide-neutral-800">
+        <% history.forEach(function (b) { %>
+          <%- include('partials/gameBanRow', { ban: b, back: '/admin/game-bans', showPlayer: true, lifted: true }) %>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</main>
+
+<%- include('partials/foot') %>

@@ -1,0 +1,29 @@
+<%# The ban form of /admin/game-bans and of each report on /admin/game-reports (POST
+    /admin/game-bans, routes/adminGameReports.js). Expects: back (the page to return to), and
+    either reportId (the report's accused is banned) or withPlayer: true (a login/id field). %>
+<% const banDurations = ['1h', '1d', '3d', '7d', '30d', 'forever']; %>
+<form method="post" action="/admin/game-bans" class="flex flex-wrap items-center gap-2 text-xs">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+  <input type="hidden" name="back" value="<%= back %>" />
+  <% if (locals.reportId) { %>
+    <input type="hidden" name="reportId" value="<%= reportId %>" />
+  <% } else if (locals.withPlayer) { %>
+    <input type="text" name="player" required maxlength="60" value="<%= locals.player || '' %>"
+           placeholder="<%= t('admin.gameBans.playerPlaceholder') %>"
+           class="w-44 px-2 py-1.5 rounded-md bg-neutral-950 border border-neutral-700 text-neutral-200" />
+  <% } %>
+  <label class="inline-flex items-center gap-1 text-neutral-300">
+    <input type="checkbox" name="kinds" value="chat" <%= locals.preselect === 'chat' ? 'checked' : '' %> /> <%= t('admin.gameBans.kind.chat') %>
+  </label>
+  <label class="inline-flex items-center gap-1 text-neutral-300">
+    <input type="checkbox" name="kinds" value="online" <%= locals.preselect === 'online' ? 'checked' : '' %> /> <%= t('admin.gameBans.kind.online') %>
+  </label>
+  <select name="duration" class="px-2 py-1.5 rounded-md bg-neutral-950 border border-neutral-700 text-neutral-200">
+    <% banDurations.forEach(function (d) { %>
+      <option value="<%= d %>" <%= d === '1d' ? 'selected' : '' %>><%= t('admin.gameBans.duration.' + d) %></option>
+    <% }) %>
+  </select>
+  <input type="text" name="reason" maxlength="300" placeholder="<%= t('admin.gameBans.reasonPlaceholder') %>"
+         style="min-width: 10rem" class="flex-1 px-2 py-1.5 rounded-md bg-neutral-950 border border-neutral-700 text-neutral-200" />
+  <button class="px-3 py-1.5 rounded-md bg-red-600/85 hover:bg-red-600 text-white font-medium"><%= t('admin.gameBans.submit') %></button>
+</form>

@@ -16,6 +16,8 @@ const battleshipEngine = require("../lib/battleshipEngine");
 const chessMatch = require("../lib/chessMatch");
 const gameCatalogRepo = require("../db/gameCatalogRepo");
 const chessTopRepo = require("../db/chessTopRepo");
+const chessRecorder = require("./chessRecorder");
+const gameBansRepo = require("../db/gameBansRepo");
 
 const HEARTBEAT_MS = 30 * 1000;
 
@@ -29,22 +31,26 @@ function buildHandlers() {
   // the default while the setting is still on its way from the database.
   gameCatalogRepo.getTimeControl("chess").catch((err) => console.error("[socketServer] chess time control:", err.message));
   chessTopRepo.startChessTopPublisher();
+  gameBansRepo.start();
   handlers.set(
     "/ws/battleship",
     createQuickMatchManager({ game: "battleship", rated: true, mode: "turn-based", engine: battleshipEngine })
   );
-  // Chess runs on a real clock, so a dropped player keeps losing time while away; the grace
-  // before a forfeit is longer than the other games' because a reconnect mid-think is normal.
+  // Chess runs on a real clock, so a dropped player keeps losing time while away. A player who
+  // closed the tab and did not come back within 30 s loses rather than making the opponent sit
+  // out their whole clock; a reload or a short network drop comes back well inside that (the
+  // page reconnects after 2, 4, 8 s). A link that dies without a close is noticed by the
+  // heartbeat sweep first, so for that case the 30 s start a little later.
   handlers.set(
     "/ws/chess",
-    createQuickMatchManager({
+    chessRecorder.setManager(createQuickMatchManager({
       game: "chess",
       rated: true,
       mode: "turn-based",
       // Each game starts on the time control in force at that moment (an admin setting on
       // /admin/games) and keeps it, so changing the setting never touches a game in progress.
       engine: { ...chessMatch, createInitialState: () => chessMatch.createInitialState(gameCatalogRepo.peekTimeControl("chess")) },
-      disconnectGraceMs: 60 * 1000,
+      disconnectGraceMs: 30 * 1000,
       playerInfo: true,
       // The bot's #chesstop variables read the top from the shared db; a game changes it.
       onRated: () => chessTopRepo.publishChessTop(),
@@ -52,7 +58,12 @@ function buildHandlers() {
       // The same reactions as online Durak (public/images/games/durak/stickers/).
       stickers: ["subprise", "bloodtrail", "jokerge", "latege"],
       chat: true,
-    })
+      // Match history, report evidence and the admin's download for the analyser.
+      recorder: chessRecorder.recorder,
+      spectatorEmotes: true,
+      // An admin's bans on chat and on online play (/admin/game-bans).
+      restrictions: (userId, kind) => gameBansRepo.activeBan(userId, kind),
+    }))
   );
   // The cross-game spectator hub feed (directory only, no game state) backing
   // the /games/watch page - see realtime/spectatorHubManager.js. Every quick-

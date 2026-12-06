@@ -8,7 +8,10 @@
     (realtime/spectatorHubManager.js). Per-game display names + i18n templates
     are passed through data-* attributes so the client stays locale-agnostic,
     same technique as views/partials/quickMatchLobby.ejs. %>
-<main class="pt-14 max-w-6xl mx-auto px-4 sm:px-6 py-6">
+<%# Wider than the site's usual column: the embedded game page lays itself out by the frame's own
+    width, and chess only puts its moves and chat beside the board from 900px of frame up - the
+    same side-by-side view as watching on /games/chess itself. %>
+<main class="pt-14 mx-auto px-4 sm:px-6 py-6" style="max-width: 96rem">
   <div class="mb-4 flex items-baseline justify-between gap-4">
     <h1 class="text-2xl sm:text-3xl font-bold text-neutral-100"><%= t('games.watch.heading') %></h1>
     <a href="/games" class="text-sm text-purple-400 hover:text-purple-300 shrink-0">&larr; <%= t('games.watch.backToGames') %></a>
@@ -46,7 +49,7 @@
         <%# title is set for a11y; src is assigned by the client. A same-origin
             frame (session cookie + postMessage both need it), so no sandbox. %>
         <iframe id="watch-frame" title="<%= t('games.watch.heading') %>"
-                class="w-full block" style="height: 78vh; border: 0"></iframe>
+                class="w-full block" style="height: calc(100vh - 9rem); min-height: 32rem; border: 0"></iframe>
       </div>
 
       <div id="watch-idle"
