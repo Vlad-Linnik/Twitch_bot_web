@@ -241,10 +241,15 @@ function createQuickMatchManager(config) {
     enterLobby(ws, meta);
   }
 
+  function sendToPlayer(p, payload) {
+    safeSend(p.ws, payload);
+    if (p.extra) for (const ws of p.extra.keys()) safeSend(ws, payload);
+  }
+
   function broadcastState(room) {
     const deadline = deadlinePayload(room);
     for (const p of room.players) {
-      safeSend(p.ws, { type: "state", state: engine.serializeForSeat(room.state, p.seat), deadline, spectatorCount: room.spectators.size });
+      sendToPlayer(p, { type: "state", state: engine.serializeForSeat(room.state, p.seat), deadline, spectatorCount: room.spectators.size });
     }
     broadcastSpectatorState(room, "state", deadline);
   }
@@ -311,7 +316,7 @@ function createQuickMatchManager(config) {
       room.lastTick = now;
       engine.step(room.state, dt);
       for (const p of room.players) {
-        safeSend(p.ws, { type: "tick", state: engine.serializeForSeat(room.state, p.seat), spectatorCount: room.spectators.size });
+        sendToPlayer(p, { type: "tick", state: engine.serializeForSeat(room.state, p.seat), spectatorCount: room.spectators.size });
       }
       broadcastSpectatorState(room, "tick");
       const result = engine.checkGameOver(room.state);
@@ -335,8 +340,9 @@ function createQuickMatchManager(config) {
   // game only begins once both players Accept (beginPlay), or the match is
   // cancelled (cancelReadyCheck) if someone doesn't in time.
   // opts: { rated?: false - an unrated invite game in a rated game; fromInvite?: true - a
-  //         cancelled ready check sends nobody back to the public queue; acceptedBy?: userId
-  //         already counted as accepted (the guest who just accepted the invite) }
+  //         cancelled ready check sends nobody back to the public queue }
+  // The guest of an invite is not counted as accepted for having opened the link: both sides
+  // confirm in the ready check, as in a match from the queue.
   function createRoom(a, b, opts = {}) {
     // Randomized seat assignment - who queued first shouldn't determine who
     // gets the first move.
@@ -354,8 +360,10 @@ function createQuickMatchManager(config) {
       deadlineAt: null,
       readyCheck: { deadline: Date.now() + READY_CHECK_MS, accepted: new Set(), timer: null },
       players: [
-        { userId: p0.userId, meta: p0.meta, ws: p0.ws, connected: true, seat: 0, disconnectTimer: null },
-        { userId: p1.userId, meta: p1.meta, ws: p1.ws, connected: true, seat: 1, disconnectTimer: null },
+        // ws is the seat's main socket; extra holds the player's other tabs (ws -> meta), see
+        // handleConnection - every message to the seat goes to all of them (sendToPlayer).
+        { userId: p0.userId, meta: p0.meta, ws: p0.ws, extra: new Map(), connected: true, seat: 0, disconnectTimer: null },
+        { userId: p1.userId, meta: p1.meta, ws: p1.ws, extra: new Map(), connected: true, seat: 1, disconnectTimer: null },
       ],
       spectators: new Map(), // ws -> meta, see handleWatchRoom
     };
@@ -365,7 +373,6 @@ function createQuickMatchManager(config) {
     lobbySockets.delete(b.ws);
     room.readyCheck.timer = setTimeout(() => resolveReadyCheckTimeout(room), READY_CHECK_MS);
     room.readyCheck.timer.unref();
-    if (opts.acceptedBy) room.readyCheck.accepted.add(String(opts.acceptedBy));
     for (const p of room.players) {
       safeSend(p.ws, {
         type: "matchFound",
@@ -378,7 +385,6 @@ function createQuickMatchManager(config) {
         totalCount: room.players.length,
       });
     }
-    if (opts.acceptedBy) broadcastReadyCheck(room);
     return room;
   }
 
@@ -407,7 +413,7 @@ function createQuickMatchManager(config) {
     }
     if (room.status !== "playing") return;
     const payload = { type: "playersInfo", players: room.playersInfo };
-    for (const p of room.players) safeSend(p.ws, payload);
+    for (const p of room.players) sendToPlayer(p, payload);
     for (const ws of room.spectators.keys()) safeSend(ws, payload);
   }
 
@@ -505,7 +511,7 @@ function createQuickMatchManager(config) {
   }
 
   function handleQueue(ws, meta) {
-    if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
     if (queue.some((e) => e.userId === meta.userId)) return sendError(ws, "already-queued");
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
     dropInviteOf(meta.userId, "cancelled");
@@ -562,7 +568,7 @@ function createQuickMatchManager(config) {
   }
 
   function handleCreateInvite(ws, meta, opts) {
-    if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
     if (!queueLimiter(meta.userId)) return sendError(ws, "rate-limited");
     const qIdx = queue.findIndex((e) => e.userId === meta.userId);
     if (qIdx >= 0) {
@@ -608,7 +614,7 @@ function createQuickMatchManager(config) {
     const inv = typeof code === "string" ? invites.get(code) : null;
     if (!inv) return sendError(ws, "invite-not-found");
     if (inv.hostUserId === meta.userId) return sendError(ws, "own-invite");
-    if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    if (meta.roomId || meta.watchRoomId || userActiveRoom.has(meta.userId)) return sendError(ws, "already-in-room");
     if (!inv.hostWs || inv.hostWs.readyState !== 1 || inv.hostMeta.roomId || inv.hostMeta.watchRoomId) {
       return sendError(ws, "host-away");
     }
@@ -619,7 +625,7 @@ function createQuickMatchManager(config) {
     createRoom(
       { userId: inv.hostUserId, ws: inv.hostWs, meta: inv.hostMeta },
       { userId: meta.userId, ws, meta },
-      { rated: inv.rated, fromInvite: true, acceptedBy: meta.userId }
+      { rated: inv.rated, fromInvite: true }
     );
     queueSizeChanged();
   }
@@ -650,7 +656,7 @@ function createQuickMatchManager(config) {
   // Only a seated player of a game in progress may send either; both go to the two players and
   // every spectator. A room's chat ends with the room.
   function broadcastToRoom(room, payload) {
-    for (const p of room.players) safeSend(p.ws, payload);
+    for (const p of room.players) sendToPlayer(p, payload);
     for (const ws of room.spectators.keys()) safeSend(ws, payload);
   }
 
@@ -773,7 +779,7 @@ function createQuickMatchManager(config) {
       };
       if (reason) payload.reason = reason;
       if (deltas) payload.ratingDelta = deltas[i];
-      safeSend(room.players[i].ws, payload);
+      sendToPlayer(room.players[i], payload);
     }
 
     if (!aborted) {
@@ -797,6 +803,12 @@ function createQuickMatchManager(config) {
     evictSpectators(room);
     for (const p of room.players) {
       if (p.connected && p.ws) enterLobby(p.ws, p.meta);
+      if (!p.extra) continue;
+      for (const [ws, m] of p.extra) {
+        m.roomId = null;
+        enterLobby(ws, m);
+      }
+      p.extra.clear();
     }
     broadcastLobby();
   }
@@ -876,12 +888,23 @@ function createQuickMatchManager(config) {
 
     if (room.status !== "playing") return;
     const player = findSelf(room, meta);
-    if (!player || !player.connected) return;
+    if (!player) return;
+    // One of the player's other tabs closed: the game goes on in the rest.
+    if (player.extra && player.extra.delete(ws)) return;
+    if (ws !== player.ws || !player.connected) return;
+    // The main tab closed while another is open (a reload, say): that one becomes the main.
+    if (player.extra && player.extra.size) {
+      const [nextWs, nextMeta] = player.extra.entries().next().value;
+      player.extra.delete(nextWs);
+      player.ws = nextWs;
+      player.meta = nextMeta;
+      return;
+    }
 
     player.connected = false;
     player.ws = null;
     const opponent = room.players[otherSeat(player.seat)];
-    safeSend(opponent.ws, { type: "opponentDisconnected" });
+    sendToPlayer(opponent, { type: "opponentDisconnected" });
     if (mode === "tick") pauseTick(room);
     broadcastLobby(); // freshens this room's "connected" badge for spectators/lobby viewers
 
@@ -892,7 +915,32 @@ function createQuickMatchManager(config) {
     player.disconnectTimer.unref();
   }
 
-  function handleConnection(ws, user) {
+  // What a tab needs to pick up a game already in progress.
+  function sendResume(ws, room, player) {
+    safeSend(ws, {
+      type: "matched",
+      roomId: room.id,
+      youAreSeat: player.seat,
+      rated: room.rated,
+      opponent: opponentInfoFor(room, player.seat),
+      deadline: deadlinePayload(room),
+    });
+    safeSend(ws, {
+      type: "state",
+      state: engine.serializeForSeat(room.state, player.seat),
+      deadline: deadlinePayload(room),
+      spectatorCount: room.spectators.size,
+    });
+    if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
+    sendChatHistory(ws, room);
+  }
+
+  // A player may have the game open in several tabs: each socket of theirs is joined to the seat,
+  // and none takes it away from another. A socket that only watches (the /games/watch hub's
+  // embedded page, ?watchOnly=1) is never joined - it would show the player's own game instead of
+  // the one it was opened for, and closing it would count as the player leaving.
+  function handleConnection(ws, user, req) {
+    const watchOnly = !!(req && typeof req.url === "string" && /[?&]watchOnly=1(&|$)/.test(req.url));
     const meta = {
       userId: String(user.userId),
       login: user.login,
@@ -904,10 +952,17 @@ function createQuickMatchManager(config) {
     ws.on("message", (raw) => onMessage(ws, meta, raw));
     ws.on("close", () => onClose(ws, meta));
 
-    const existingRoomId = userActiveRoom.get(meta.userId);
+    const existingRoomId = watchOnly ? null : userActiveRoom.get(meta.userId);
     const room = existingRoomId ? rooms.get(existingRoomId) : null;
     if (room && room.status === "playing") {
       const player = findSelf(room, meta);
+      if (player && player.connected && player.ws && player.ws.readyState === 1) {
+        // Another tab of a player who is still here.
+        meta.roomId = room.id;
+        player.extra.set(ws, meta);
+        sendResume(ws, room, player);
+        return;
+      }
       if (player) {
         meta.roomId = room.id;
         player.ws = ws;
@@ -918,24 +973,9 @@ function createQuickMatchManager(config) {
           player.disconnectTimer = null;
         }
         const opponent = room.players[otherSeat(player.seat)];
-        safeSend(opponent.ws, { type: "opponentReconnected" });
+        sendToPlayer(opponent, { type: "opponentReconnected" });
         if (mode === "tick") resumeTick(room);
-        safeSend(ws, {
-          type: "matched",
-          roomId: room.id,
-          youAreSeat: player.seat,
-          rated: room.rated,
-          opponent: opponentInfoFor(room, player.seat),
-          deadline: deadlinePayload(room),
-        });
-        safeSend(ws, {
-          type: "state",
-          state: engine.serializeForSeat(room.state, player.seat),
-          deadline: deadlinePayload(room),
-          spectatorCount: room.spectators.size,
-        });
-        if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
-        sendChatHistory(ws, room);
+        sendResume(ws, room, player);
         broadcastLobby();
         return;
       }
@@ -945,7 +985,7 @@ function createQuickMatchManager(config) {
     // queue count and match list right away, before the client ever sends
     // {type:"queue"}.
     enterLobby(ws, meta);
-    if (invitesEnabled) inviteHostBack(ws, meta);
+    if (invitesEnabled && !watchOnly) inviteHostBack(ws, meta);
   }
 
   return { handleConnection };

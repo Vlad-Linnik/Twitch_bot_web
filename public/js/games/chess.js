@@ -1606,6 +1606,31 @@
       finishOnline(msg);
     });
 
+    // The rating table is drawn with the page; a game ending changes it, so it is fetched again
+    // then - after the player's own game, and when a game drops off the live list (the server
+    // saves the new ratings before it takes the room off the list).
+    let refreshTimer = null;
+    function refreshLeaderboard() {
+      if (!$("chess-leaderboard")) return;
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        fetch("/games/chess/leaderboard", { credentials: "same-origin" })
+          .then((r) => (r.ok ? r.text() : null))
+          .then((html) => {
+            const el = $("chess-leaderboard");
+            if (html && el) el.outerHTML = html;
+          })
+          .catch(() => {});
+      }, 300);
+    }
+    client.on("gameOver", refreshLeaderboard);
+    let liveRoomIds = null;
+    client.on("lobbyState", (msg) => {
+      const ids = new Set((msg.playingRooms || []).map((r) => r.id));
+      if (liveRoomIds && [...liveRoomIds].some((id) => !ids.has(id))) refreshLeaderboard();
+      liveRoomIds = ids;
+    });
+
     client.on("spectatorGameOver", (msg) => {
       if (mode === "spectate" && !gameOver) finishOnline(msg);
     });

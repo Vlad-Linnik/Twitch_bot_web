@@ -32,9 +32,13 @@
       for (const fn of fns) fn(msg);
     }
 
+    // A page opened inside the /games/watch hub (?watch=<roomId>) only watches: it tells the
+    // server so, or the socket would be joined to the viewer's own game in progress.
+    const watchOnly = new URLSearchParams(location.search).has("watch");
+
     function wsUrl() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      return proto + "//" + location.host + wsPath;
+      return proto + "//" + location.host + wsPath + (watchOnly ? "?watchOnly=1" : "");
     }
 
     function send(type, payload) {

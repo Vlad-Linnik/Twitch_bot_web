@@ -1,0 +1,24 @@
+<%# The online rating table of /games/chess. Rendered with the page and again, alone, by
+    GET /games/chess/leaderboard, which the page fetches when a game ends (public/js/games/chess.js's
+    refreshLeaderboard) - so the id on the <ol> is what gets replaced. %>
+<ol id="chess-leaderboard" class="space-y-0.5">
+  <% if (leaderboard.rows.length === 0) { %>
+    <li class="text-sm text-neutral-500 py-1"><%= t('games.chess.leaderboardEmpty') %></li>
+  <% } %>
+  <% leaderboard.rows.forEach(function(row) { %>
+    <li class="flex items-baseline gap-2 text-sm py-1 px-1 rounded<%= row.isMe ? ' bg-purple-500/10' : '' %>">
+      <span class="w-5 text-right tabular-nums text-neutral-500 shrink-0"><%= row.rank %></span>
+      <span class="flex-1 truncate <%= row.isMe ? 'text-purple-300' : 'text-neutral-300' %>"
+            <% if (row.color) { %>style="color: <%= row.color %>"<% } %>><%= row.displayName %></span>
+      <span class="tabular-nums text-neutral-100"><%= row.score %></span>
+    </li>
+  <% }) %>
+  <% if (leaderboard.myRow) { %>
+    <li class="flex items-baseline gap-2 text-sm py-1 px-1 rounded bg-purple-500/10 mt-1 pt-1 border-t border-neutral-800">
+      <span class="w-5 text-right tabular-nums text-neutral-500 shrink-0"><%= leaderboard.myRow.rank %></span>
+      <span class="flex-1 truncate text-purple-300"
+            <% if (leaderboard.myRow.color) { %>style="color: <%= leaderboard.myRow.color %>"<% } %>><%= leaderboard.myRow.displayName %></span>
+      <span class="tabular-nums text-neutral-100"><%= leaderboard.myRow.score %></span>
+    </li>
+  <% } %>
+</ol>

@@ -119,7 +119,7 @@ function attachSocketServer(httpServer, sessionMiddleware) {
         ws.on("pong", () => {
           ws.isAlive = true;
         });
-        handler.handleConnection(ws, principal);
+        handler.handleConnection(ws, principal, req);
       });
     };
 

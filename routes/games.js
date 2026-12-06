@@ -234,6 +234,17 @@ router.get("/games/chess", async (req, res, next) => {
   }
 });
 
+// The rating table alone, for the page to redraw it when a game ends without a reload.
+router.get("/games/chess/leaderboard", async (req, res, next) => {
+  try {
+    const leaderboard = await buildLeaderboard(GAME_CHESS, req.user ? req.user.userId : null);
+    res.set("Cache-Control", "no-store");
+    res.render("partials/chessLeaderboard", { leaderboard });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // /games/durak is a single page hosting both a vs-computer board and a
 // multiplayer lobby/room (public/js/games/durak-mode-select.js toggles
 // between them client-side) - open to every visitor, including logged-out
