@@ -124,7 +124,7 @@
         <label for="result" class="block text-xs uppercase tracking-wide text-neutral-500 mb-1"><%= t('customCommands.response') %></label>
         <%# data-variable-editor: public/js/variable-editor.js puts a chip editor over this field
             and keeps it as the submitted value; without JS it stays a plain textarea. %>
-        <textarea id="result" name="result" rows="3" required maxlength="<%= maxResultLength %>" data-variable-editor="full"
+        <textarea id="result" name="result" rows="3" required maxlength="<%= maxSourceLength %>" data-max-output="<%= maxResultLength %>" data-variable-editor="full"
                   class="w-full bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-purple-600"></textarea>
         <%# The built-ins spelled out in text are for the no-JS form; the editor hides that half,
             its "# Variable" list says the same per variable. %>
@@ -160,7 +160,7 @@
                      placeholder="<%= t('customCommands.categoryPlaceholder') %>"
                      class="w-full bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-purple-600" />
             </div>
-            <input type="text" name="categoryResult" maxlength="<%= maxResultLength %>" data-variable-editor="compact"
+            <input type="text" name="categoryResult" maxlength="<%= maxSourceLength %>" data-max-output="<%= maxResultLength %>" data-variable-editor="compact"
                    placeholder="<%= t('customCommands.categoryResultPlaceholder') %>"
                    class="bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-purple-600" />
             <p class="cc-category-status sm:col-span-2 -mt-1 text-xs" aria-live="polite" hidden></p>
@@ -176,7 +176,7 @@
                 <input type="text" name="categoryName" maxlength="<%= maxCategoryLength %>"
                        placeholder="<%= t('customCommands.categoryPlaceholder') %>"
                        class="bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-purple-600" />
-                <input type="text" name="categoryResult" maxlength="<%= maxResultLength %>"
+                <input type="text" name="categoryResult" maxlength="<%= maxSourceLength %>" data-max-output="<%= maxResultLength %>"
                        placeholder="<%= t('customCommands.categoryResultPlaceholder') %>"
                        class="bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-purple-600" />
               </div>

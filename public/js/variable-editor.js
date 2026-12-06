@@ -113,7 +113,11 @@
     const desc = nativeDescriptor(field);
     const getRaw = () => desc.get.call(field);
     const setRaw = (v) => desc.set.call(field, v);
-    const maxLength = Number(field.getAttribute("maxlength")) || VT.MAX_MESSAGE_LENGTH;
+    // What the text can SEND is measured against data-max-output (a #pick counts as its longest
+    // option); the field's maxlength is the cap on the written text, which is longer.
+    const maxLength = Number(field.dataset.maxOutput) || Number(field.getAttribute("maxlength")) || VT.MAX_MESSAGE_LENGTH;
+    const maxSource = Number(field.getAttribute("maxlength")) || Infinity;
+    const tooLong = (src) => VT.maxOutputLength(src, OWN_NAMES) > maxLength || Array.from(src).length > maxSource;
 
     // --- DOM
     const wrap = el("div", "vt-wrap");
@@ -351,10 +355,10 @@
           }
           if (names.length) warnings.push({ cls: "vt-warning-timer", text: fill(STR.timerWarning, { names: names.join(", ") }) });
         }
-        const length = Array.from(source).length;
+        const length = VT.maxOutputLength(source, OWN_NAMES);
         lengthEl.textContent = fill(STR.length, { n: length, max: maxLength });
-        lengthEl.classList.toggle("vt-length-over", length > maxLength);
-        if (length > maxLength) warnings.push({ cls: "vt-warning-invalid", text: fill(STR.tooLong, { max: maxLength }) });
+        lengthEl.classList.toggle("vt-length-over", tooLong(source));
+        if (tooLong(source)) warnings.push({ cls: "vt-warning-invalid", text: fill(STR.tooLong, { max: maxLength }) });
         const preview = renderPreview(tokens);
         previewText.textContent = preview || STR.previewEmpty;
         previewText.classList.toggle("vt-preview-empty", !preview);
@@ -970,7 +974,7 @@
     EDITORS.push({
       field,
       blocked() {
-        return VT.validateTemplate(source, OWN_NAMES).length > 0 || Array.from(source).length > maxLength;
+        return VT.validateTemplate(source, OWN_NAMES).length > 0 || tooLong(source);
       },
       point() {
         editor.classList.add("vt-invalid");
