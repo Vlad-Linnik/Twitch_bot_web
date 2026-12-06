@@ -734,6 +734,19 @@ function createQuickMatchManager(config) {
     const aborted = !!(outcome && outcome.aborted);
     const reason = outcome && typeof outcome.reason === "string" ? outcome.reason : null;
 
+    // Spectators learn the result before cleanupRoom evicts them to the lobby. A message of its own,
+    // not "gameOver": a game client that reads "gameOver" as its own seat's result would tell a
+    // spectator they lost. Only clients that listen for it (chess) keep the final position up.
+    if (room.spectators.size) {
+      const payload = {
+        type: "spectatorGameOver",
+        result: aborted ? "aborted" : isDraw ? "draw" : "decided",
+        winnerSeat: isDraw || aborted ? null : winnerSeat,
+      };
+      if (reason) payload.reason = reason;
+      for (const ws of room.spectators.keys()) safeSend(ws, payload);
+    }
+
     let deltas = null;
     if (room.rated && !aborted) {
       try {

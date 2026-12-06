@@ -1523,6 +1523,7 @@
     }
     $("chess-overlay-icon").textContent = RESULT_ICON[outcome] || RESULT_ICON.neutral;
     $("chess-overlay-again").hidden = mode === "spectate";
+    btn.playAgain.hidden = mode === "spectate";
     resultEl.hidden = false;
     overlayEl.hidden = false;
     setStatus("", false);
@@ -1540,8 +1541,10 @@
       window.wireQuickMatchSpectating(client, {
         badgeEl: $("chess-spectating-badge"),
         stopBtn: $("chess-stop-watching-btn"),
+        // The server evicts spectators the moment a game ends; a finished game stays on the board
+        // with its result until the viewer leaves through the menu button.
         onExit: () => {
-          if (mode === "spectate") backToSetup();
+          if (mode === "spectate" && !gameOver) backToSetup();
         },
       });
     }
@@ -1601,6 +1604,10 @@
         myRating = (myRating == null ? 300 : myRating) + msg.ratingDelta;
       }
       finishOnline(msg);
+    });
+
+    client.on("spectatorGameOver", (msg) => {
+      if (mode === "spectate" && !gameOver) finishOnline(msg);
     });
 
     client.on("error", (msg) => {
