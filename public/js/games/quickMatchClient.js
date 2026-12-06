@@ -222,14 +222,19 @@
   // by the server's "lobbyState" broadcast (realtime/quickMatchManager.js),
   // which every connected socket receives while it's neither seated nor
   // spectating - including the idle screen, before the user ever queues.
-  function wireQuickMatchLobby(client) {
+  // opts.watchable: a click on a row starts watching that match right here (the page must then
+  // draw a spectator "state" itself - chess does). Without it the list is read-only and watching
+  // goes through the /games/watch hub.
+  function wireQuickMatchLobby(client, opts) {
     const panel = document.getElementById("qm-lobby-panel");
     if (!panel) return; // this page didn't include the partial
+    const watchable = !!(opts && opts.watchable);
     const queueCountEl = document.getElementById("qm-lobby-queue-count");
     const listEl = document.getElementById("qm-lobby-list");
     const listEmptyEl = document.getElementById("qm-lobby-list-empty");
     const matchVsTpl = panel.dataset.matchVsTpl || "{{p1}} vs {{p2}}";
     const spectatorCountTpl = panel.dataset.spectatorCountTpl || "{{count}} watching";
+    const watchLabel = panel.dataset.watchLabel || "Watch";
 
     function renderList(rooms) {
       listEl.querySelectorAll("[data-qm-lobby-row]").forEach((el) => el.remove());
@@ -238,6 +243,19 @@
         const li = document.createElement("li");
         li.dataset.qmLobbyRow = "1";
         li.className = "flex items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2.5";
+        if (watchable) {
+          li.className += " cursor-pointer hover:border-purple-500/60 hover:bg-neutral-800 transition-colors";
+          li.tabIndex = 0;
+          li.setAttribute("role", "button");
+          const watch = () => client.send("watchRoom", { roomId: r.id });
+          li.addEventListener("click", watch);
+          li.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              watch();
+            }
+          });
+        }
 
         const info = document.createElement("div");
         const namesLine = document.createElement("p");
@@ -255,10 +273,13 @@
           info.appendChild(countLine);
         }
 
-        // No per-row Watch button any more: spectating moved to the unified
-        // cross-game hub at /games/watch (see public/js/games/watch-hub.js).
-        // This list stays as a read-only "who's playing now" activity panel.
         li.append(info);
+        if (watchable) {
+          const hint = document.createElement("span");
+          hint.className = "shrink-0 text-xs text-purple-300";
+          hint.textContent = watchLabel + " →";
+          li.append(hint);
+        }
         listEl.appendChild(li);
       }
     }

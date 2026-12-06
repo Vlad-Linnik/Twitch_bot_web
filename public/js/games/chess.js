@@ -1535,7 +1535,7 @@
     client = window.createQuickMatchClient(wsPath);
     if (!embedRoom) {
       window.wireQuickMatchQueueDisplay(client, { countEl: $("chess-queue-count"), timeEl: $("chess-queue-time") });
-      window.wireQuickMatchLobby(client);
+      window.wireQuickMatchLobby(client, { watchable: true });
       window.wireQuickMatchReadyCheck(client);
       window.wireQuickMatchSpectating(client, {
         badgeEl: $("chess-spectating-badge"),

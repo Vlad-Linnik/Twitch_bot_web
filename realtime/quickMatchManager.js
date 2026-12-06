@@ -212,6 +212,8 @@ function createQuickMatchManager(config) {
 
   function handleWatchRoom(ws, meta, roomId) {
     if (meta.roomId || meta.watchRoomId) return sendError(ws, "already-in-room");
+    // A queued player watching would be matched mid-watch: the queue does not look at spectators.
+    if (queue.some((e) => e.ws === ws)) return sendError(ws, "already-queued");
     if (typeof roomId !== "string") return sendError(ws, "bad-request");
     const room = rooms.get(roomId);
     if (!room) return sendError(ws, "room-not-found");
