@@ -247,11 +247,12 @@
     return { from: Chess.parseSquare(u.slice(0, 2)), to: Chess.parseSquare(u.slice(2, 4)) };
   }
 
-  // Enemy pieces the side to move can take right now - the squares of the pieces themselves, so
-  // an en-passant capture marks the pawn that goes, not the empty square the taker lands on.
+  // Enemy pieces the selected piece can take right now (nothing selected - nothing marked) - the
+  // squares of the pieces themselves, so an en-passant capture marks the pawn that goes, not the
+  // empty square the taker lands on.
   function captureSquares() {
     const out = new Set();
-    for (const m of pos.legalMoves()) {
+    for (const m of targets) {
       const flags = Chess.moveFlags(m);
       if (!(flags & Chess.FLAG_CAPTURE)) continue;
       const to = Chess.moveTo(m);
@@ -661,26 +662,40 @@
     renderBoard(false);
   }
 
-  // Where a piece could go once the opponent has moved: its moves on an otherwise empty board
-  // (a pawn may also take diagonally - the opponent may yet put something there), plus castling
-  // while the right is there. Whether the move is legal is decided when it is played.
+  // Where a piece could go once the opponent has moved (a pawn may also take diagonally - the
+  // opponent may yet put something there), plus castling while the right is there. The opponent
+  // makes one move: an enemy piece may step out of the way, but only one, and an own piece never
+  // leaves its square - taken, it is replaced by the taker. So a line runs through at most one
+  // enemy piece and stops on an own one (that square stays: it is the recapture). Whether the move
+  // is legal is decided when it is played.
   function premoveSquares(from) {
     const b = displayBoard();
     const p = b[from];
     const out = new Set();
     if (!p) return out;
     const type = Chess.pieceType(p);
-    const white = Chess.pieceColor(p) === Chess.WHITE;
+    const color = Chess.pieceColor(p);
+    const white = color === Chess.WHITE;
+    const own = (sq) => !!b[sq] && Chess.pieceColor(b[sq]) === color;
     const add = (sq) => {
       if (!(sq & 0x88) && sq !== from) out.add(sq);
     };
     const ray = (d) => {
-      for (let sq = from + d; !(sq & 0x88); sq += d) out.add(sq);
+      let passed = 0;
+      for (let sq = from + d; !(sq & 0x88); sq += d) {
+        out.add(sq);
+        if (!b[sq]) continue;
+        if (own(sq) || ++passed > 1) break;
+      }
     };
     if (type === Chess.PAWN) {
       const d = white ? 16 : -16;
-      add(from + d);
-      if (from >> 4 === (white ? 1 : 6)) add(from + 2 * d);
+      const one = from + d;
+      if (!(one & 0x88) && !own(one)) {
+        add(one);
+        const two = from + 2 * d;
+        if (from >> 4 === (white ? 1 : 6) && !own(two) && !(b[one] && b[two])) add(two);
+      }
       add(from + d - 1);
       add(from + d + 1);
     } else if (type === Chess.KNIGHT) {

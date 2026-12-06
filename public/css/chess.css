@@ -444,19 +444,18 @@ html.chess-fullscreen footer {
   background: rgb(20 85 30 / 0.45);
   pointer-events: none;
 }
-/* The selected piece can take what stands there: a red ring instead of the green one. */
-.chess-sq.is-target.has-piece::after {
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(transparent 0%, transparent 72%, rgb(220 38 38 / 0.7) 73%);
-}
-/* On the player's move, every enemy piece that can be taken now: red corners on its square.
-   Drawn in ::after, over the last-move tint (::before), except where the selected piece's red
-   ring already uses ::after for the same square. */
-.chess-sq.is-capturable:not(.is-target)::after {
+/* An enemy piece the selected piece can take: red corners on its square instead of the green
+   dot (for en passant - on the pawn that goes). Drawn in ::after, over the last-move tint
+   (::before); declared after .is-target so it wins, with the dot's geometry undone. */
+.chess-sq.is-capturable::after {
   content: "";
   position: absolute;
   inset: 0;
+  width: auto;
+  height: auto;
+  transform: none;
+  border-radius: 0;
+  background: none;
   pointer-events: none;
   background-image:
     linear-gradient(135deg, rgb(220 38 38 / 0.85) 0 13%, transparent 13%),
