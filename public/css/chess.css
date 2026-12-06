@@ -779,8 +779,145 @@ html.chess-fullscreen footer {
 }
 @media (prefers-reduced-motion: reduce) {
   .chess-result-overlay,
-  .chess-result-card { animation: none; }
+  .chess-result-card,
+  .chess-end-art * { animation: none !important; }
 }
+
+/* --- End-of-game art (public/js/games/chessEndArt.js) -------------------------------------------
+   One scene per way a game ends. Every moving part is an SVG element animated here with
+   transform-box: fill-box, so each origin is the part's own box (the foot of a king, the bottom of
+   the sand). The timings line up with the sounds of the same name in /sounds/games/chess/. */
+.chess-result-icon.chess-end-art {
+  width: 10.5rem;
+  height: 7.875rem;
+  margin-bottom: 0.5rem;
+  border-radius: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--result-accent) 22%, transparent), transparent);
+  box-shadow: none;
+}
+.chess-end-art svg { width: 100%; height: 100%; overflow: visible; }
+.chess-end-art g, .chess-end-art path, .chess-end-art rect, .chess-end-art circle, .chess-end-art polyline, .chess-end-art line {
+  transform-box: fill-box;
+}
+.cea-piece { stroke-width: 2.5; stroke-linejoin: round; }
+.cea-piece.is-w { fill: var(--chess-piece-w); stroke: var(--chess-piece-w-edge); }
+.cea-piece.is-b { fill: var(--chess-piece-b); stroke: var(--chess-piece-b-edge); }
+
+/* Win: the king rises, the crown drops onto it, light turns behind and confetti bursts. */
+.cea-ray-stop { stop-color: var(--result-accent); }
+.chess-end-art .cea-rays { opacity: 0.55; transform-box: view-box; transform-origin: 80px 60px; animation: cea-fade-in 0.6s ease-out both, cea-spin 14s linear infinite; }
+.cea-rise { animation: cea-rise 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.cea-crown { fill: #facc15; stroke: #a16207; stroke-width: 2; stroke-linejoin: round; animation: cea-crown 0.45s 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.cea-crown circle { fill: #f43f5e; stroke: none; }
+.cea-confetti { transform-origin: 50% 50%; animation: cea-confetti 1.6s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+.cea-star { fill: #fef08a; transform-origin: 50% 50%; animation: cea-twinkle 1.8s ease-in-out infinite both; }
+
+/* Loss: the king lands, a crack runs down it, and it falls apart in two. */
+.cea-drop { animation: cea-drop 0.4s cubic-bezier(0.5, 0, 0.7, 0.4) both; }
+.cea-crack { fill: none; stroke: rgb(20 20 20); stroke-width: 2.2; stroke-linejoin: round; stroke-dasharray: 120; animation: cea-crack 0.25s 0.5s ease-in both, cea-fade-out 0.2s 0.85s both; }
+.cea-half { animation: 0.5s 0.8s cubic-bezier(0.3, 0, 0.6, 1) both; }
+.cea-half.is-left { transform-origin: 0% 100%; animation-name: cea-split-left; }
+.cea-half.is-right { transform-origin: 100% 100%; animation-name: cea-split-right; }
+.cea-shard { stroke-width: 1; transform-origin: 50% 50%; animation: cea-shard 0.7s 0.8s ease-out both; }
+.cea-shard.is-w { fill: var(--chess-piece-w); stroke: var(--chess-piece-w-edge); }
+.cea-shard.is-b { fill: var(--chess-piece-b); stroke: var(--chess-piece-b-edge); }
+
+/* Resignation: the king wobbles and is laid down on its side, raising a little dust. */
+.cea-topple { transform-origin: 100% 100%; animation: cea-topple 1.2s cubic-bezier(0.5, 0, 0.6, 1) both; }
+.cea-dust { fill: rgb(212 212 212 / 0.5); transform-origin: 50% 50%; animation: cea-dust 0.7s ease-out both; }
+
+/* Loss on time: the last of the sand runs through and the glass shakes. */
+.cea-glass { transform-origin: 50% 50%; animation: cea-shake 0.4s 1.3s ease-in-out both; }
+.cea-glass-bar { fill: rgb(161 98 7); }
+.cea-glass-body { fill: rgb(255 255 255 / 0.07); stroke: rgb(229 229 229 / 0.85); stroke-width: 2.5; stroke-linejoin: round; }
+.cea-sand { fill: #fbbf24; }
+.cea-sand-top { transform-origin: 50% 100%; animation: cea-sand-out 1.3s ease-in both; }
+.cea-sand-bottom { transform-origin: 50% 100%; animation: cea-sand-in 1.3s ease-out both; }
+.cea-stream { stroke: #fbbf24; stroke-width: 2; stroke-dasharray: 3 3; animation: cea-stream 0.3s linear 4 both, cea-fade-out 0.15s 1.2s both; }
+
+/* Stalemate: the king goes left, hits a wall, goes right, hits the other, and stops in between. */
+.cea-wall { fill: rgb(115 115 115); animation: 0.25s both; }
+.cea-wall.is-left { animation-name: cea-wall-hit; animation-delay: 0.08s; }
+.cea-wall.is-right { animation-name: cea-wall-hit; animation-delay: 0.34s; }
+.cea-bump { animation: cea-bump 1.1s ease-in-out both, cea-grey 0.6s 1.1s both; }
+
+/* Draw: the two kings come from both sides and bow to each other. */
+.cea-bow { transform-origin: 50% 100%; }
+.cea-bow.is-left { animation: cea-enter-left 0.5s ease-out both, cea-bow-left 0.8s 0.55s ease-in-out 2 both; }
+.cea-bow.is-right { animation: cea-enter-right 0.5s ease-out both, cea-bow-right 0.8s 0.55s ease-in-out 2 both; }
+.cea-half-sign { fill: var(--result-accent); font-size: 22px; font-weight: 800; animation: cea-fade-in 0.4s 0.5s both; }
+
+/* Aborted: a pale pawn, floating. */
+.cea-ghost { opacity: 0.55; animation: cea-float 2.4s ease-in-out infinite; }
+
+@keyframes cea-fade-in { from { opacity: 0; } }
+@keyframes cea-fade-out { to { opacity: 0; } }
+@keyframes cea-spin { to { transform: rotate(360deg); } }
+@keyframes cea-rise { from { opacity: 0; transform: translateY(26px) scale(0.85); } }
+@keyframes cea-crown { from { opacity: 0; transform: translateY(-34px) rotate(-12deg); } }
+@keyframes cea-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0); }
+  10% { opacity: 1; }
+  55% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--r) / 2)); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.2), calc(var(--dy) + 70px)) rotate(var(--r)); }
+}
+@keyframes cea-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.3); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@keyframes cea-drop {
+  0% { opacity: 0; transform: translateY(-40px); }
+  80% { transform: translateY(2px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes cea-crack { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes cea-split-left { to { transform: translate(-7px, 2px) rotate(-16deg); } }
+@keyframes cea-split-right { to { transform: translate(7px, 2px) rotate(16deg); } }
+@keyframes cea-shard {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 30px)) rotate(var(--r)); }
+}
+@keyframes cea-topple {
+  0% { transform: none; }
+  12% { transform: rotate(-5deg); }
+  24% { transform: rotate(4deg); }
+  36% { transform: rotate(-3deg); }
+  48% { transform: rotate(0); }
+  80% { transform: translateX(-78px) rotate(90deg); }
+  88% { transform: translateX(-78px) rotate(84deg); }
+  100% { transform: translateX(-78px) rotate(90deg); }
+}
+@keyframes cea-dust {
+  from { opacity: 0.9; transform: scale(0.3); }
+  to { opacity: 0; transform: translateY(-10px) scale(1.8); }
+}
+@keyframes cea-sand-out { to { transform: scaleY(0); } }
+@keyframes cea-sand-in { from { transform: scaleY(0.05); } }
+@keyframes cea-stream { from { stroke-dashoffset: 6; } to { stroke-dashoffset: 0; } }
+@keyframes cea-shake {
+  0%, 100% { transform: none; }
+  20% { transform: rotate(-8deg); }
+  40% { transform: rotate(7deg); }
+  60% { transform: rotate(-5deg); }
+  80% { transform: rotate(3deg); }
+}
+@keyframes cea-wall-hit {
+  50% { fill: var(--result-accent); transform: scaleX(1.25); }
+}
+@keyframes cea-bump {
+  0% { transform: none; }
+  12% { transform: translateX(-34px); }
+  20% { transform: translateX(-30px); }
+  36% { transform: translateX(34px); }
+  44% { transform: translateX(30px); }
+  70%, 100% { transform: none; }
+}
+@keyframes cea-grey { to { opacity: 0.6; } }
+@keyframes cea-enter-left { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes cea-enter-right { from { opacity: 0; transform: translateX(40px); } }
+@keyframes cea-bow-left { 50% { transform: rotate(14deg); } }
+@keyframes cea-bow-right { 50% { transform: rotate(-14deg); } }
+@keyframes cea-float { 50% { transform: translateY(-6px); } }
 
 /* --- Seasonal skins ---------------------------------------------------------------------------
    While a seasonal theme is on (lib/seasonalThemes.js, html[data-season]) and the viewer has not

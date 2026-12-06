@@ -74,12 +74,24 @@
   }
 
   // --- Sound ----------------------------------------------------------------------------------
-  const SOUND_MOVE = new Audio("/sounds/games/chess/move.wav");
-  SOUND_MOVE.volume = 0.35;
-  const SOUND_CAPTURE = new Audio("/sounds/games/chess/move.wav");
-  SOUND_CAPTURE.volume = 0.7;
-  const SOUND_END = new Audio("/sounds/games/chess/game-over.wav");
-  SOUND_END.volume = 0.5;
+  // move/capture/castle/check are the same wooden knock (capture and castle are built from
+  // move.wav), so the board sounds like one set of pieces; the end of the game has one per outcome.
+  function sound(name, volume) {
+    const a = new Audio("/sounds/games/chess/" + name + ".wav");
+    a.volume = volume;
+    return a;
+  }
+  const SOUND = {
+    move: sound("move", 0.35),
+    capture: sound("capture", 0.6),
+    castle: sound("castle", 0.45),
+    check: sound("check", 0.5),
+    win: sound("win", 0.5),
+    lose: sound("lose", 0.5),
+    draw: sound("draw", 0.45),
+    stalemate: sound("stalemate", 0.45),
+    end: sound("game-over", 0.5),
+  };
   function playSound(base) {
     try {
       const node = base.cloneNode(true);
@@ -1058,11 +1070,15 @@
   // Plays a legal move on the local board. Returns the SAN.
   function applyLocal(m) {
     const san = pos.san(m);
-    const capture = !!(Chess.moveFlags(m) & Chess.FLAG_CAPTURE);
+    const flags = Chess.moveFlags(m);
     pos.makeMove(m);
     moves.push(Chess.moveToUci(m));
     sans.push(san);
-    playSound(capture ? SOUND_CAPTURE : SOUND_MOVE);
+    // One sound per move, the most telling one: check over capture over castling.
+    if (pos.inCheck()) playSound(SOUND.check);
+    else if (flags & Chess.FLAG_CAPTURE) playSound(SOUND.capture);
+    else if (flags & Chess.FLAG_CASTLE) playSound(SOUND.castle);
+    else playSound(SOUND.move);
     return san;
   }
 
@@ -1197,7 +1213,7 @@
       }
     }
     const outcome = winner == null ? "draw" : winner === myColor ? "win" : "lose";
-    showResult(outcome, i18n[outcome === "draw" ? "draw" : outcome === "win" ? "youWin" : "youLose"], i18n.reason[reason] || "", extra);
+    showResult(outcome, i18n[outcome === "draw" ? "draw" : outcome === "win" ? "youWin" : "youLose"], reason, extra, winner);
   }
 
   function canTakeBack() {
@@ -1498,20 +1514,23 @@
     else if (msg.winnerSeat === mySeat) [title, outcome] = [i18n.youWin, "win"];
     else [title, outcome] = [i18n.youLose, "lose"];
     const extra = typeof msg.ratingDelta === "number" ? fill(i18n.ratingTpl, { delta: (msg.ratingDelta >= 0 ? "+" : "") + msg.ratingDelta }) : "";
-    showResult(outcome, title, reasonText(reason), extra);
+    const winner = msg.winnerSeat === 0 ? "w" : msg.winnerSeat === 1 ? "b" : null;
+    showResult(msg.result === "aborted" ? "neutral" : outcome, title, msg.result === "aborted" ? "abort" : reason, extra, winner);
   }
 
   // The result is said twice: large over the board when the game ends (closable, to look at the
   // final position), and in the side panel, where it stays until the next game.
-  const RESULT_ICON = { win: "🏆", lose: "✕", draw: "½", neutral: "♟" };
-
   function hideResult() {
     resultEl.hidden = true;
     overlayEl.hidden = true;
   }
 
-  function showResult(outcome, title, reason, extra) {
-    playSound(SOUND_END);
+  // outcome: win | lose | draw | neutral (a spectator, or an aborted game); reason: the key of
+  // i18n.reason; winner: "w" | "b" | null.
+  function showResult(outcome, title, reasonKey, extra, winner) {
+    const reason = reasonText(reasonKey);
+    const art = window.ChessEndArt ? window.ChessEndArt.pick(outcome, reasonKey, winner) : null;
+    playSound(SOUND[art ? art.sound : "end"] || SOUND.end);
     viewPly = null; // the game is over: the board shows how it ended
     for (const [prefix, root] of [
       ["chess-result", resultEl],
@@ -1522,7 +1541,9 @@
       $(prefix + "-reason").textContent = reason;
       $(prefix + "-extra").textContent = extra || "";
     }
-    $("chess-overlay-icon").textContent = RESULT_ICON[outcome] || RESULT_ICON.neutral;
+    const icon = $("chess-overlay-icon");
+    if (art) window.ChessEndArt.draw(icon, art, myColor);
+    else icon.textContent = "♟";
     $("chess-overlay-again").hidden = mode === "spectate";
     btn.playAgain.hidden = mode === "spectate";
     resultEl.hidden = false;
