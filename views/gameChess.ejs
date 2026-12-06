@@ -27,6 +27,7 @@
         side panel shows either the menu or the game's moves and controls. %>
     <section id="chess-screen-game" class="chess-game">
       <div class="chess-board-col">
+        <aside id="chess-top-left" class="chess-top-left" hidden></aside>
         <div class="chess-player" id="chess-player-top">
           <span class="chess-player-dot" aria-hidden="true"></span>
           <img class="chess-player-avatar" hidden alt="" referrerpolicy="no-referrer" />
@@ -132,12 +133,6 @@
                 <%= t('games.chess.history.title') %>
               </a>
             <% } %>
-            <% if (!embedWatch) { %>
-            <div class="chess-menu-top">
-              <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('games.chess.leaderboardTitle') %></p>
-              <%- include('partials/chessLeaderboard', { leaderboard: leaderboard }) %>
-            </div>
-            <% } %>
           </div>
 
           <%# Against the bot: level and colour. %>
@@ -219,6 +214,18 @@
             <% } %>
 
           </div>
+
+          <%# The rating table, for every part of the menu. One block, not two: when the window
+              leaves room left of the board, chess.js's placeTop() moves it into #chess-top-left
+              (and back), so the table a finished game re-fetches is always the one on screen. %>
+          <% if (!embedWatch) { %>
+          <div id="chess-top-menu-slot">
+            <div id="chess-top-block" class="chess-menu-top">
+              <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('games.chess.leaderboardTitle') %></p>
+              <%- include('partials/chessLeaderboard', { leaderboard: leaderboard }) %>
+            </div>
+          </div>
+          <% } %>
 
           <div class="chess-menu-foot">
             <p class="text-xs text-neutral-500"><%= t('games.chess.sandboxHint') %></p>

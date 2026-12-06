@@ -189,6 +189,29 @@
     const size = Math.floor(Math.max(200, Math.min(maxW, maxH)));
     col.style.width = size + "px";
     side.style.height = wide ? size + barsH + "px" : "";
+    placeTop();
+  }
+
+  // The rating table: in the empty space left of the board when the window has it, in the menu
+  // otherwise. Shown only with the menu - during a game that space is the spectators' pile.
+  const TOP_LEFT_W = 288; // px, .chess-top-left's width
+  const TOP_LEFT_GAP = 40; // px between the table and the board
+  const TOP_LEFT_EDGE = 24; // px kept free at the window's edge
+  function placeTop() {
+    const block = $("chess-top-block");
+    const left = $("chess-top-left");
+    const menuSlot = $("chess-top-menu-slot");
+    if (!block || !left || !menuSlot) return;
+    const col = boardEl.closest(".chess-board-col");
+    const fits = WIDE.matches && col.getBoundingClientRect().left >= TOP_LEFT_W + TOP_LEFT_GAP + TOP_LEFT_EDGE;
+    const target = fits ? left : menuSlot;
+    if (block.parentNode !== target) target.appendChild(block);
+    left.hidden = !fits || panels.setup.hidden;
+    if (fits) {
+      const b = boardEl.getBoundingClientRect();
+      left.style.top = b.top - col.getBoundingClientRect().top + "px";
+      left.style.maxHeight = b.height + "px";
+    }
   }
   window.addEventListener("resize", () => requestAnimationFrame(fitBoard));
 
@@ -1636,7 +1659,12 @@
   }
 
   function setupOnline() {
-    if (!wsPath || !window.createQuickMatchClient) return;
+    if (!wsPath || !window.createQuickMatchClient) {
+      // No online play (a guest): the viewers' pile is never fed, so put it in its empty state,
+      // which hides it - otherwise its caption hangs in the margin on its own.
+      if (window.initSpectatorCluster) window.initSpectatorCluster();
+      return;
+    }
     client = window.createQuickMatchClient(wsPath);
     if (!embedRoom) {
       window.wireQuickMatchQueueDisplay(client, { countEl: $("chess-queue-count"), timeEl: $("chess-queue-time") });

@@ -159,6 +159,21 @@
   padding-top: 0.75rem;
   border-top: 1px solid rgb(38 38 38);
 }
+#chess-top-menu-slot .chess-menu-top { margin-top: 1rem; }
+/* The same table in the empty space left of the board (chess.js's placeTop sets top and height
+   to the board's, and decides whether there is room). */
+.chess-top-left {
+  position: absolute;
+  right: calc(100% + 40px);
+  width: 288px;
+  overflow-y: auto;
+  padding: 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(38 38 38);
+  background: rgb(15 15 15);
+}
+.chess-top-left[hidden] { display: none; }
+.chess-top-left .chess-menu-top { padding-top: 0; border-top: 0; }
 
 /* --- Reports ----------------------------------------------------------------------------------- */
 .chess-report-btn { color: rgb(252 165 165); }
