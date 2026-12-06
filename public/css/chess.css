@@ -758,3 +758,119 @@ html.chess-fullscreen footer {
   .chess-result-overlay,
   .chess-result-card { animation: none; }
 }
+
+/* --- Seasonal skins ---------------------------------------------------------------------------
+   While a seasonal theme is on (lib/seasonalThemes.js, html[data-season]) and the viewer has not
+   switched the decor off (html.season-on), the board takes the theme's colours, a faint pattern
+   and a strip along one edge, all from the site theme's own pictures in /img/seasonal/<id>/.
+   Nothing here moves: game pages are "quiet" (middleware/seasonalTheme.js). Everything sits
+   inside the board's own box - a column sized to the window has no room around it, and an
+   ornament hanging off the edge would scroll a phone sideways. Square colours stay far enough
+   apart for the pieces' outlines, and every layer ignores the pointer. */
+html.season-on[data-season] .chess-board-wrap {
+  --chess-skin-light: #f0d9b5;
+  --chess-skin-dark: #b58863;
+  --chess-skin-frame: transparent;
+  --chess-skin-pattern: none;
+  --chess-skin-strip: none;
+  --chess-skin-strip-ratio: 30;
+  --chess-skin-pattern-opacity: 0.14;
+  --chess-skin-pattern-blend: multiply;
+}
+html.season-on[data-season] .chess-sq.is-light { background: var(--chess-skin-light); }
+html.season-on[data-season] .chess-sq.is-dark { background: var(--chess-skin-dark); }
+html.season-on[data-season] .chess-sq.is-light .chess-coord { color: var(--chess-skin-dark); }
+html.season-on[data-season] .chess-sq.is-dark .chess-coord { color: var(--chess-skin-light); }
+html.season-on[data-season] .chess-board {
+  position: relative;
+  box-shadow: 0 0 0 3px var(--chess-skin-frame), 0 6px 24px rgb(0 0 0 / 0.45);
+}
+/* Looking at an earlier move keeps its own outline over the theme's frame. */
+html.season-on[data-season] .chess-board.is-reviewing {
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 0.85), 0 6px 24px rgb(0 0 0 / 0.45);
+}
+/* The pattern: over the squares and their highlights, under the pieces (z-index 1). */
+html.season-on[data-season] .chess-board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--chess-skin-pattern) center / 50% auto repeat;
+  opacity: var(--chess-skin-pattern-opacity);
+  mix-blend-mode: var(--chess-skin-pattern-blend);
+}
+/* The strip along the top edge (the summer one sits on the bottom), under arrows (z-index 3). */
+html.season-on[data-season] .chess-board-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  aspect-ratio: var(--chess-skin-strip-ratio) / 1;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--chess-skin-strip) left top / auto 100% repeat-x;
+}
+html.season-on[data-season="newyear"] .chess-board-wrap {
+  --chess-skin-light: #e6eff7;
+  --chess-skin-dark: #7b9fbf;
+  --chess-skin-frame: #cfe3f7;
+  --chess-skin-pattern: url("/img/seasonal/newyear/candies.svg");
+  --chess-skin-strip: url("/img/seasonal/newyear/snowdrift.svg");
+  --chess-skin-strip-ratio: 28;
+}
+html.season-on[data-season="halloween"] .chess-board-wrap {
+  --chess-skin-light: #f3cf98;
+  --chess-skin-dark: #8a5a9e;
+  --chess-skin-frame: #f08a24;
+  --chess-skin-pattern: url("/img/seasonal/halloween/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/halloween/cobweb.svg");
+  --chess-skin-strip-ratio: 36;
+  /* Pale bats: multiplied they vanish into the squares. */
+  --chess-skin-pattern-opacity: 0.2;
+  --chess-skin-pattern-blend: normal;
+}
+html.season-on[data-season="valentine"] .chess-board-wrap {
+  --chess-skin-light: #fde3e8;
+  --chess-skin-dark: #d9788f;
+  --chess-skin-frame: #f472b6;
+  --chess-skin-pattern: url("/img/seasonal/valentine/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/valentine/garland.svg");
+}
+html.season-on[data-season="march8"] .chess-board-wrap {
+  --chess-skin-light: #fbf1c6;
+  --chess-skin-dark: #8fb36a;
+  --chess-skin-frame: #facc15;
+  --chess-skin-pattern: url("/img/seasonal/march8/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/march8/garland.svg");
+}
+html.season-on[data-season="aprilfools"] .chess-board-wrap {
+  --chess-skin-light: #fff1a8;
+  /* Clown blue, not red: check and capture marks are red and must stay readable. */
+  --chess-skin-dark: #5b8fe0;
+  --chess-skin-frame: #e2574f;
+  --chess-skin-pattern: url("/img/seasonal/aprilfools/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/aprilfools/bunting.svg");
+}
+html.season-on[data-season="summer"] .chess-board-wrap {
+  --chess-skin-light: #fbeec4;
+  --chess-skin-dark: #3aa9b8;
+  --chess-skin-frame: #fbbf24;
+  --chess-skin-pattern: url("/img/seasonal/summer/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/summer/waves.svg");
+  --chess-skin-strip-ratio: 44;
+}
+html.season-on[data-season="summer"] .chess-board-wrap::before {
+  top: auto;
+  bottom: 0;
+  background-position: left bottom;
+  /* Solid water: kept thin and see-through, it laps at the first rank's pieces. */
+  opacity: 0.55;
+}
+html.season-on[data-season="september"] .chess-board-wrap {
+  --chess-skin-light: #f2e3c4;
+  --chess-skin-dark: #b96a3a;
+  --chess-skin-frame: #d97706;
+  --chess-skin-pattern: url("/img/seasonal/september/pattern.svg");
+  --chess-skin-strip: url("/img/seasonal/september/garland.svg");
+}
