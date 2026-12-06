@@ -335,7 +335,9 @@
       const color = Chess.pieceColor(p) === Chess.WHITE ? "w" : "b";
       const span = document.createElement("span");
       span.className = "chess-piece is-" + color;
-      span.textContent = GLYPH[TYPE_CHAR[Chess.pieceType(p)]];
+      // The type, for CSS that dresses one kind of piece (the seasonal skins in chess.css).
+      span.dataset.piece = TYPE_CHAR[Chess.pieceType(p)];
+      span.textContent = GLYPH[span.dataset.piece];
       el.appendChild(span);
     }
     boardEl.classList.toggle("is-locked", !canMoveNow() && !canPremove());
@@ -957,6 +959,7 @@
       ghost.style.width = ghost.style.height = size + "px";
       ghost.style.fontSize = size * 0.82 + "px";
       ghost.textContent = src.textContent;
+      ghost.dataset.piece = src.dataset.piece || "";
       document.body.appendChild(ghost);
       src.classList.add("is-dragging-source");
       drag.ghost = ghost;
@@ -1036,8 +1039,6 @@
       b.type = "button";
       b.className = "chess-piece-choice is-" + myColor;
       b.textContent = GLYPH[TYPE_CHAR[type]];
-      b.style.color = myColor === "w" ? "#fbfbfb" : "#1c1c1c";
-      b.style.textShadow = myColor === "w" ? "-1px -1px 0 #1a1a1a,1px -1px 0 #1a1a1a,-1px 1px 0 #1a1a1a,1px 1px 0 #1a1a1a" : "";
       b.addEventListener("click", () => {
         promotionEl.hidden = true;
         playerMove(m, animate);

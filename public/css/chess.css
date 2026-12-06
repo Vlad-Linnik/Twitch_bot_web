@@ -483,7 +483,15 @@ html.chess-fullscreen footer {
 .chess-sq.is-dark .chess-coord { color: #f0d9b5; }
 
 /* Pieces are the font's chess glyphs - the solid set for both sides, filled white or black, with
-   an outline drawn by text-shadow - so no image has to load before the board can be drawn. */
+   an outline drawn by text-shadow - so no image has to load before the board can be drawn. The
+   colours are variables so a seasonal skin (end of this file) can repaint every piece on the page:
+   the board's, the one being dragged and the promotion choices. */
+:root {
+  --chess-piece-w: #fbfbfb;
+  --chess-piece-w-edge: #1a1a1a;
+  --chess-piece-b: #1c1c1c;
+  --chess-piece-b-edge: #e8e8e8;
+}
 .chess-piece {
   position: absolute;
   inset: 0;
@@ -498,15 +506,17 @@ html.chess-fullscreen footer {
   z-index: 1;
 }
 .chess-piece.is-w {
-  color: #fbfbfb;
+  color: var(--chess-piece-w);
   text-shadow:
-    -1px -1px 0 #1a1a1a, 1px -1px 0 #1a1a1a, -1px 1px 0 #1a1a1a, 1px 1px 0 #1a1a1a,
+    -1px -1px 0 var(--chess-piece-w-edge), 1px -1px 0 var(--chess-piece-w-edge),
+    -1px 1px 0 var(--chess-piece-w-edge), 1px 1px 0 var(--chess-piece-w-edge),
     0 2px 3px rgb(0 0 0 / 0.35);
 }
 .chess-piece.is-b {
-  color: #1c1c1c;
+  color: var(--chess-piece-b);
   text-shadow:
-    -1px -1px 0 #e8e8e8, 1px -1px 0 #e8e8e8, -1px 1px 0 #e8e8e8, 1px 1px 0 #e8e8e8,
+    -1px -1px 0 var(--chess-piece-b-edge), 1px -1px 0 var(--chess-piece-b-edge),
+    -1px 1px 0 var(--chess-piece-b-edge), 1px 1px 0 var(--chess-piece-b-edge),
     0 2px 3px rgb(0 0 0 / 0.35);
 }
 .chess-piece.is-dragging-source {
@@ -527,8 +537,21 @@ html.chess-fullscreen footer {
   font-variant-emoji: text;
   transform: translate(-50%, -50%) scale(1.1);
 }
-.chess-drag.is-w { color: #fbfbfb; text-shadow: -1px -1px 0 #1a1a1a, 1px -1px 0 #1a1a1a, -1px 1px 0 #1a1a1a, 1px 1px 0 #1a1a1a, 0 6px 10px rgb(0 0 0 / 0.4); }
-.chess-drag.is-b { color: #1c1c1c; text-shadow: -1px -1px 0 #e8e8e8, 1px -1px 0 #e8e8e8, -1px 1px 0 #e8e8e8, 1px 1px 0 #e8e8e8, 0 6px 10px rgb(0 0 0 / 0.4); }
+.chess-drag.is-w,
+.chess-piece-choice.is-w {
+  color: var(--chess-piece-w);
+  text-shadow:
+    -1px -1px 0 var(--chess-piece-w-edge), 1px -1px 0 var(--chess-piece-w-edge),
+    -1px 1px 0 var(--chess-piece-w-edge), 1px 1px 0 var(--chess-piece-w-edge);
+}
+.chess-drag.is-b,
+.chess-piece-choice.is-b {
+  color: var(--chess-piece-b);
+  text-shadow:
+    -1px -1px 0 var(--chess-piece-b-edge), 1px -1px 0 var(--chess-piece-b-edge),
+    -1px 1px 0 var(--chess-piece-b-edge), 1px 1px 0 var(--chess-piece-b-edge);
+}
+.chess-drag { filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.4)); }
 
 /* --- Promotion picker ------------------------------------------------------------------------ */
 .chess-promotion {
@@ -763,11 +786,14 @@ html.chess-fullscreen footer {
    While a seasonal theme is on (lib/seasonalThemes.js, html[data-season]) and the viewer has not
    switched the decor off (html.season-on), the board takes the theme's colours, a faint pattern
    and a strip along one edge, all from the site theme's own pictures in /img/seasonal/<id>/.
+   The pieces take the theme's colours too, and the kings wear something of it (a hat, horns, a
+   wreath...). The variables sit on <html>, not on the board, because the piece being dragged and
+   the promotion choices are drawn outside it.
    Nothing here moves: game pages are "quiet" (middleware/seasonalTheme.js). Everything sits
    inside the board's own box - a column sized to the window has no room around it, and an
    ornament hanging off the edge would scroll a phone sideways. Square colours stay far enough
    apart for the pieces' outlines, and every layer ignores the pointer. */
-html.season-on[data-season] .chess-board-wrap {
+html.season-on[data-season] {
   --chess-skin-light: #f0d9b5;
   --chess-skin-dark: #b58863;
   --chess-skin-frame: transparent;
@@ -811,7 +837,11 @@ html.season-on[data-season] .chess-board-wrap::before {
   pointer-events: none;
   background: var(--chess-skin-strip) left top / auto 100% repeat-x;
 }
-html.season-on[data-season="newyear"] .chess-board-wrap {
+html.season-on[data-season="newyear"] {
+  --chess-piece-w: #ffffff;
+  --chess-piece-w-edge: #2b5d8a;
+  --chess-piece-b: #173a5e;
+  --chess-piece-b-edge: #dbeeff;
   --chess-skin-light: #e6eff7;
   --chess-skin-dark: #7b9fbf;
   --chess-skin-frame: #cfe3f7;
@@ -819,7 +849,11 @@ html.season-on[data-season="newyear"] .chess-board-wrap {
   --chess-skin-strip: url("/img/seasonal/newyear/snowdrift.svg");
   --chess-skin-strip-ratio: 28;
 }
-html.season-on[data-season="halloween"] .chess-board-wrap {
+html.season-on[data-season="halloween"] {
+  --chess-piece-w: #f6ecd6;
+  --chess-piece-w-edge: #3b1d4a;
+  --chess-piece-b: #2a1036;
+  --chess-piece-b-edge: #f6a33b;
   --chess-skin-light: #f3cf98;
   --chess-skin-dark: #8a5a9e;
   --chess-skin-frame: #f08a24;
@@ -830,21 +864,33 @@ html.season-on[data-season="halloween"] .chess-board-wrap {
   --chess-skin-pattern-opacity: 0.2;
   --chess-skin-pattern-blend: normal;
 }
-html.season-on[data-season="valentine"] .chess-board-wrap {
+html.season-on[data-season="valentine"] {
+  --chess-piece-w: #fff6f8;
+  --chess-piece-w-edge: #a3204a;
+  --chess-piece-b: #5c1029;
+  --chess-piece-b-edge: #ffd0dc;
   --chess-skin-light: #fde3e8;
   --chess-skin-dark: #d9788f;
   --chess-skin-frame: #f472b6;
   --chess-skin-pattern: url("/img/seasonal/valentine/pattern.svg");
   --chess-skin-strip: url("/img/seasonal/valentine/garland.svg");
 }
-html.season-on[data-season="march8"] .chess-board-wrap {
+html.season-on[data-season="march8"] {
+  --chess-piece-w: #fffdf2;
+  --chess-piece-w-edge: #4f7a2a;
+  --chess-piece-b: #34501a;
+  --chess-piece-b-edge: #fff1a6;
   --chess-skin-light: #fbf1c6;
   --chess-skin-dark: #8fb36a;
   --chess-skin-frame: #facc15;
   --chess-skin-pattern: url("/img/seasonal/march8/pattern.svg");
   --chess-skin-strip: url("/img/seasonal/march8/garland.svg");
 }
-html.season-on[data-season="aprilfools"] .chess-board-wrap {
+html.season-on[data-season="aprilfools"] {
+  --chess-piece-w: #ffffff;
+  --chess-piece-w-edge: #1f4fb0;
+  --chess-piece-b: #4b1d7a;
+  --chess-piece-b-edge: #ffe14d;
   --chess-skin-light: #fff1a8;
   /* Clown blue, not red: check and capture marks are red and must stay readable. */
   --chess-skin-dark: #5b8fe0;
@@ -852,7 +898,11 @@ html.season-on[data-season="aprilfools"] .chess-board-wrap {
   --chess-skin-pattern: url("/img/seasonal/aprilfools/pattern.svg");
   --chess-skin-strip: url("/img/seasonal/aprilfools/bunting.svg");
 }
-html.season-on[data-season="summer"] .chess-board-wrap {
+html.season-on[data-season="summer"] {
+  --chess-piece-w: #fffaf0;
+  --chess-piece-w-edge: #a8501b;
+  --chess-piece-b: #0e4a59;
+  --chess-piece-b-edge: #ffe6a8;
   --chess-skin-light: #fbeec4;
   --chess-skin-dark: #3aa9b8;
   --chess-skin-frame: #fbbf24;
@@ -867,10 +917,71 @@ html.season-on[data-season="summer"] .chess-board-wrap::before {
   /* Solid water: kept thin and see-through, it laps at the first rank's pieces. */
   opacity: 0.55;
 }
-html.season-on[data-season="september"] .chess-board-wrap {
+html.season-on[data-season="september"] {
+  --chess-piece-w: #fffaf0;
+  --chess-piece-w-edge: #6e3510;
+  --chess-piece-b: #45210c;
+  --chess-piece-b-edge: #ffe2b8;
   --chess-skin-light: #f2e3c4;
   --chess-skin-dark: #b96a3a;
   --chess-skin-frame: #d97706;
   --chess-skin-pattern: url("/img/seasonal/september/pattern.svg");
   --chess-skin-strip: url("/img/seasonal/september/garland.svg");
+}
+
+/* The king's accessory: one picture per theme, placed on the glyph's head. */
+html.season-on[data-season] .chess-piece[data-piece="k"]::after,
+html.season-on[data-season] .chess-drag[data-piece="k"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: var(--chess-hat-top, 2%);
+  width: var(--chess-hat-width, 48%);
+  aspect-ratio: var(--chess-hat-ratio, 1);
+  transform: translateX(-50%) rotate(var(--chess-hat-tilt, 0deg));
+  background: var(--chess-hat, none) center / contain no-repeat;
+  pointer-events: none;
+}
+html.season-on[data-season="newyear"] {
+  --chess-hat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M6 24 C8 12 16 4 26 4 C32 4 35 9 36 15 C33 12 30 11 28 12 C30 16 31 20 32 24 Z' fill='%23d62839' stroke='%237a0f1c' stroke-width='1.2'/%3E%3Crect x='3' y='22' width='32' height='7' rx='3.5' fill='%23ffffff' stroke='%23c9d6e3' stroke-width='1'/%3E%3Ccircle cx='36' cy='16' r='3.6' fill='%23ffffff' stroke='%23c9d6e3' stroke-width='1'/%3E%3C/svg%3E");
+  --chess-hat-ratio: 40 / 32;
+  --chess-hat-width: 52%;
+  --chess-hat-top: 0%;
+  --chess-hat-tilt: -8deg;
+}
+html.season-on[data-season="halloween"] {
+  --chess-hat: url("/img/seasonal/halloween/horns.svg");
+  --chess-hat-ratio: 44 / 18;
+  --chess-hat-width: 62%;
+  --chess-hat-top: 6%;
+}
+html.season-on[data-season="valentine"] {
+  --chess-hat: url("/img/seasonal/valentine/heart.svg");
+  --chess-hat-ratio: 1;
+  --chess-hat-width: 26%;
+  --chess-hat-top: 2%;
+}
+html.season-on[data-season="march8"] {
+  --chess-hat: url("/img/seasonal/march8/wreath.svg");
+  --chess-hat-ratio: 52 / 30;
+  --chess-hat-width: 58%;
+  --chess-hat-top: 4%;
+}
+html.season-on[data-season="aprilfools"] {
+  --chess-hat: url("/img/seasonal/aprilfools/wig.svg");
+  --chess-hat-ratio: 54 / 30;
+  --chess-hat-width: 64%;
+  --chess-hat-top: 4%;
+}
+html.season-on[data-season="summer"] {
+  --chess-hat: url("/img/seasonal/summer/sunglasses.svg");
+  --chess-hat-ratio: 42 / 14;
+  --chess-hat-width: 46%;
+  --chess-hat-top: 36%;
+}
+html.season-on[data-season="september"] {
+  --chess-hat: url("/img/seasonal/september/crown.svg");
+  --chess-hat-ratio: 52 / 30;
+  --chess-hat-width: 76%;
+  --chess-hat-top: -1%;
 }
