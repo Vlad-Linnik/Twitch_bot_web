@@ -194,24 +194,38 @@
 
   // The rating table: in the empty space left of the board when the window has it, in the menu
   // otherwise. Shown only with the menu - during a game that space is the spectators' pile.
-  const TOP_LEFT_W = 288; // px, .chess-top-left's width
-  const TOP_LEFT_GAP = 40; // px between the table and the board
-  const TOP_LEFT_EDGE = 24; // px kept free at the window's edge
+  // The table narrows to what is free (TOP_MIN_W..TOP_MAX_W), and when the left margin alone is
+  // too narrow but the two margins together are not, the board and the panel step right by the
+  // difference - on a laptop the free space is split evenly and neither half fits a table. The
+  // step is kept during a game too, so the board does not jump sideways when one starts.
+  const TOP_MAX_W = 288; // px
+  const TOP_MIN_W = 200;
+  const TOP_GAP = 28; // px between the table and the board
+  const TOP_EDGE = 16; // px kept free at the window's edges
   function placeTop() {
     const block = $("chess-top-block");
     const left = $("chess-top-left");
     const menuSlot = $("chess-top-menu-slot");
     if (!block || !left || !menuSlot) return;
     const col = boardEl.closest(".chess-board-col");
-    const fits = WIDE.matches && col.getBoundingClientRect().left >= TOP_LEFT_W + TOP_LEFT_GAP + TOP_LEFT_EDGE;
+    const side = document.querySelector(".chess-side");
+    gameSection.style.transform = "";
+    const colRect = col.getBoundingClientRect();
+    const leftRoom = colRect.left - TOP_EDGE - TOP_GAP;
+    const rightRoom = document.documentElement.clientWidth - side.getBoundingClientRect().right - TOP_EDGE;
+    const width = Math.min(TOP_MAX_W, leftRoom + Math.max(0, rightRoom));
+    const fits = WIDE.matches && width >= TOP_MIN_W;
     const target = fits ? left : menuSlot;
     if (block.parentNode !== target) target.appendChild(block);
     left.hidden = !fits || panels.setup.hidden;
-    if (fits) {
-      const b = boardEl.getBoundingClientRect();
-      left.style.top = b.top - col.getBoundingClientRect().top + "px";
-      left.style.maxHeight = b.height + "px";
-    }
+    if (!fits) return;
+    const shift = Math.max(0, Math.ceil(width - leftRoom));
+    if (shift) gameSection.style.transform = "translateX(" + shift + "px)";
+    left.style.width = width + "px";
+    left.style.right = "calc(100% + " + TOP_GAP + "px)";
+    const b = boardEl.getBoundingClientRect();
+    left.style.top = b.top - colRect.top + "px";
+    left.style.maxHeight = b.height + "px";
   }
   window.addEventListener("resize", () => requestAnimationFrame(fitBoard));
 
