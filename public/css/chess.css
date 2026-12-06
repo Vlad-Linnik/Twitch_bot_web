@@ -160,23 +160,25 @@
   border-top: 1px solid rgb(38 38 38);
 }
 #chess-top-menu-slot .chess-menu-top { margin-top: 1rem; }
-/* The same table in the empty space left of the board (chess.js's placeTop sets top and height
-   to the board's, and decides whether there is room). */
-.chess-top-left {
+/* The panels in the empty margins beside the board and the panel (chess.js's placeMargins sets
+   their width, place and height, and decides whether there is room): the rating table on the
+   left, the games being played now on the right. */
+#chess-screen-game { position: relative; }
+.chess-margin-panel {
   position: absolute;
   overflow-y: auto;
   padding: 1rem;
   border-radius: 0.9rem;
   border: 1px solid rgb(38 38 38);
   background: rgb(15 15 15);
-}
-.chess-top-left[hidden] { display: none; }
-.chess-top-left {
   color-scheme: dark;
   scrollbar-width: thin;
   scrollbar-color: rgb(64 64 64) transparent;
 }
-.chess-top-left .chess-menu-top { padding-top: 0; border-top: 0; }
+.chess-margin-panel[hidden] { display: none; }
+.chess-margin-panel .chess-menu-top { padding-top: 0; border-top: 0; margin-top: 0; }
+.chess-margin-panel #qm-lobby-panel { margin-top: 0; }
+
 
 /* --- Reports ----------------------------------------------------------------------------------- */
 .chess-report-btn { color: rgb(252 165 165); }
@@ -594,8 +596,8 @@ html.chess-fullscreen footer {
   position: relative;
   aspect-ratio: 1 / 1;
 }
-.chess-sq.is-light { background: #f0d9b5; }
-.chess-sq.is-dark { background: #b58863; }
+.chess-sq.is-light { background: var(--chess-sq-light); }
+.chess-sq.is-dark { background: var(--chess-sq-dark); }
 .chess-sq.is-last::before,
 .chess-sq.is-selected::before {
   content: "";
@@ -673,14 +675,16 @@ html.chess-fullscreen footer {
 }
 .chess-coord-rank { left: 0.25em; top: 0.25em; }
 .chess-coord-file { right: 0.25em; bottom: 0.2em; }
-.chess-sq.is-light .chess-coord { color: #b58863; }
-.chess-sq.is-dark .chess-coord { color: #f0d9b5; }
+.chess-sq.is-light .chess-coord { color: var(--chess-sq-dark); }
+.chess-sq.is-dark .chess-coord { color: var(--chess-sq-light); }
 
 /* Pieces are the font's chess glyphs - the solid set for both sides, filled white or black, with
    an outline drawn by text-shadow - so no image has to load before the board can be drawn. The
    colours are variables so a seasonal skin (end of this file) can repaint every piece on the page:
    the board's, the one being dragged and the promotion choices. */
 :root {
+  --chess-sq-light: #f0d9b5;
+  --chess-sq-dark: #b58863;
   --chess-piece-w: #fbfbfb;
   --chess-piece-w-edge: #1a1a1a;
   --chess-piece-b: #1c1c1c;
@@ -1316,3 +1320,203 @@ html.season-on[data-season="september"] {
   --chess-hat-width: 76%;
   --chess-hat-top: -1%;
 }
+
+/* --- The visitor's own board and piece skins (chess.js's applySkins: data-chess-board and
+   data-chess-pieces on <html>, kept in localStorage). Each rule is doubled with the seasonal
+   selector so a chosen skin wins over the season's colours, pattern and strip; "classic" sets
+   no attribute and leaves the season be. */
+html[data-chess-board="green"],
+html.season-on[data-season][data-chess-board="green"] {
+  --chess-sq-light: #eeeed2; --chess-sq-dark: #769656;
+  --chess-skin-light: #eeeed2; --chess-skin-dark: #769656;
+  --chess-skin-pattern: none; --chess-skin-strip: none; --chess-skin-frame: transparent;
+}
+html[data-chess-board="blue"],
+html.season-on[data-season][data-chess-board="blue"] {
+  --chess-sq-light: #dee3e6; --chess-sq-dark: #8ca2ad;
+  --chess-skin-light: #dee3e6; --chess-skin-dark: #8ca2ad;
+  --chess-skin-pattern: none; --chess-skin-strip: none; --chess-skin-frame: transparent;
+}
+html[data-chess-board="gray"],
+html.season-on[data-season][data-chess-board="gray"] {
+  --chess-sq-light: #d9d9d9; --chess-sq-dark: #8a8a8a;
+  --chess-skin-light: #d9d9d9; --chess-skin-dark: #8a8a8a;
+  --chess-skin-pattern: none; --chess-skin-strip: none; --chess-skin-frame: transparent;
+}
+html[data-chess-board="purple"],
+html.season-on[data-season][data-chess-board="purple"] {
+  --chess-sq-light: #e9ddf6; --chess-sq-dark: #9474b8;
+  --chess-skin-light: #e9ddf6; --chess-skin-dark: #9474b8;
+  --chess-skin-pattern: none; --chess-skin-strip: none; --chess-skin-frame: transparent;
+}
+html[data-chess-board="coral"],
+html.season-on[data-season][data-chess-board="coral"] {
+  --chess-sq-light: #f6e2d3; --chess-sq-dark: #c7745d;
+  --chess-skin-light: #f6e2d3; --chess-skin-dark: #c7745d;
+  --chess-skin-pattern: none; --chess-skin-strip: none; --chess-skin-frame: transparent;
+}
+html[data-chess-pieces="ivory"],
+html.season-on[data-season][data-chess-pieces="ivory"] {
+  --chess-piece-w: #f3e6c8; --chess-piece-w-edge: #4a3520;
+  --chess-piece-b: #3a2414; --chess-piece-b-edge: #e3cfa7;
+}
+html[data-chess-pieces="metal"],
+html.season-on[data-season][data-chess-pieces="metal"] {
+  --chess-piece-w: #f2c94c; --chess-piece-w-edge: #5c4300;
+  --chess-piece-b: #aeb6c1; --chess-piece-b-edge: #1f252d;
+}
+html[data-chess-pieces="redblue"],
+html.season-on[data-season][data-chess-pieces="redblue"] {
+  --chess-piece-w: #ef5b5b; --chess-piece-w-edge: #3d0b0b;
+  --chess-piece-b: #3f7be0; --chess-piece-b-edge: #e6efff;
+}
+
+/* The picker in the menu: a 2x2 square of each board, a knight of each side for each piece set. */
+.chess-skins {
+  padding-top: 0.75rem;
+  border-top: 1px solid rgb(38 38 38);
+}
+.chess-skins-label { font-size: 0.75rem; color: rgb(163 163 163); margin: 0.4rem 0 0.3rem; }
+.chess-skins-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chess-skin-board,
+.chess-skin-pieces {
+  border-radius: 0.45rem;
+  border: 2px solid transparent;
+  outline-offset: 1px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.chess-skin-board:hover,
+.chess-skin-pieces:hover { transform: translateY(-1px); }
+.chess-skin-board[aria-checked="true"],
+.chess-skin-pieces[aria-checked="true"] { border-color: rgb(192 132 252); }
+.chess-skin-board {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 2.1rem;
+  height: 2.1rem;
+  overflow: hidden;
+}
+.chess-skin-board span:nth-child(1),
+.chess-skin-board span:nth-child(4) { background: var(--skin-l); }
+.chess-skin-board span:nth-child(2),
+.chess-skin-board span:nth-child(3) { background: var(--skin-d); }
+.chess-skin-board[data-board-skin="classic"] { --skin-l: #f0d9b5; --skin-d: #b58863; }
+.chess-skin-board[data-board-skin="green"] { --skin-l: #eeeed2; --skin-d: #769656; }
+.chess-skin-board[data-board-skin="blue"] { --skin-l: #dee3e6; --skin-d: #8ca2ad; }
+.chess-skin-board[data-board-skin="gray"] { --skin-l: #d9d9d9; --skin-d: #8a8a8a; }
+.chess-skin-board[data-board-skin="purple"] { --skin-l: #e9ddf6; --skin-d: #9474b8; }
+.chess-skin-board[data-board-skin="coral"] { --skin-l: #f6e2d3; --skin-d: #c7745d; }
+.chess-skin-pieces {
+  display: inline-flex;
+  gap: 0.1rem;
+  padding: 0.15rem 0.35rem;
+  background: rgb(120 120 120);
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "DejaVu Sans", "Apple Symbols", serif;
+  font-size: 1.35rem;
+  line-height: 1;
+  font-variant-emoji: text;
+}
+.chess-skin-pieces .is-w { color: var(--p-w); text-shadow: -1px -1px 0 var(--p-we), 1px -1px 0 var(--p-we), -1px 1px 0 var(--p-we), 1px 1px 0 var(--p-we); }
+.chess-skin-pieces .is-b { color: var(--p-b); text-shadow: -1px -1px 0 var(--p-be), 1px -1px 0 var(--p-be), -1px 1px 0 var(--p-be), 1px 1px 0 var(--p-be); }
+.chess-skin-pieces[data-piece-skin="classic"] { --p-w: #fbfbfb; --p-we: #1a1a1a; --p-b: #1c1c1c; --p-be: #e8e8e8; }
+.chess-skin-pieces[data-piece-skin="ivory"] { --p-w: #f3e6c8; --p-we: #4a3520; --p-b: #3a2414; --p-be: #e3cfa7; }
+.chess-skin-pieces[data-piece-skin="metal"] { --p-w: #f2c94c; --p-we: #5c4300; --p-b: #aeb6c1; --p-be: #1f252d; }
+.chess-skin-pieces[data-piece-skin="redblue"] { --p-w: #ef5b5b; --p-we: #3d0b0b; --p-b: #3f7be0; --p-be: #e6efff; }
+
+/* Illustrated piece sets: the glyph stays as the element's text (so nothing else changes) but
+   is made invisible, and the set's picture is drawn instead - on the board, while dragged and in
+   the promotion choice. Doubled with the seasonal selector, like the colour skins above. */
+html[data-chess-pieces="darkfantasy"] .chess-piece,
+html[data-chess-pieces="darkfantasy"] .chess-drag,
+html[data-chess-pieces="darkfantasy"] .chess-piece-choice,
+html.season-on[data-season][data-chess-pieces="darkfantasy"] .chess-piece,
+html.season-on[data-season][data-chess-pieces="darkfantasy"] .chess-drag,
+html.season-on[data-season][data-chess-pieces="darkfantasy"] .chess-piece-choice {
+  color: transparent;
+  text-shadow: none;
+  background: center / 92% no-repeat;
+}
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/darkfantasy/wk.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/darkfantasy/wq.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/darkfantasy/wr.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/darkfantasy/wb.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/darkfantasy/wn.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/darkfantasy/wp.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/darkfantasy/bk.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/darkfantasy/bq.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/darkfantasy/br.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/darkfantasy/bb.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/darkfantasy/bn.svg"); }
+html[data-chess-pieces="darkfantasy"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/darkfantasy/bp.svg"); }
+html[data-chess-pieces="ancients"] .chess-piece,
+html[data-chess-pieces="ancients"] .chess-drag,
+html[data-chess-pieces="ancients"] .chess-piece-choice,
+html.season-on[data-season][data-chess-pieces="ancients"] .chess-piece,
+html.season-on[data-season][data-chess-pieces="ancients"] .chess-drag,
+html.season-on[data-season][data-chess-pieces="ancients"] .chess-piece-choice {
+  color: transparent;
+  text-shadow: none;
+  background: center / 92% no-repeat;
+}
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/ancients/wk.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/ancients/wq.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/ancients/wr.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/ancients/wb.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/ancients/wn.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/ancients/wp.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/ancients/bk.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/ancients/bq.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/ancients/br.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/ancients/bb.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/ancients/bn.svg"); }
+html[data-chess-pieces="ancients"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/ancients/bp.svg"); }
+html[data-chess-pieces="darkfantasy"] .chess-piece,
+html[data-chess-pieces="ancients"] .chess-piece { filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.45)); }
+.chess-skin-pieces.is-picture { padding: 0.1rem 0.25rem; background: rgb(120 120 120); }
+.chess-skin-pieces.is-picture img { width: 1.45rem; height: 1.45rem; }
+html[data-chess-pieces="darklegion"] .chess-piece,
+html[data-chess-pieces="darklegion"] .chess-drag,
+html[data-chess-pieces="darklegion"] .chess-piece-choice,
+html.season-on[data-season][data-chess-pieces="darklegion"] .chess-piece,
+html.season-on[data-season][data-chess-pieces="darklegion"] .chess-drag,
+html.season-on[data-season][data-chess-pieces="darklegion"] .chess-piece-choice {
+  color: transparent;
+  text-shadow: none;
+  background: center / 94% no-repeat;
+}
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/darklegion/wk.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/darklegion/wq.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/darklegion/wr.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/darklegion/wb.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/darklegion/wn.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/darklegion/wp.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/darklegion/bk.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/darklegion/bq.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/darklegion/br.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/darklegion/bb.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/darklegion/bn.svg"); }
+html[data-chess-pieces="darklegion"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/darklegion/bp.svg"); }
+html[data-chess-pieces="ancientguard"] .chess-piece,
+html[data-chess-pieces="ancientguard"] .chess-drag,
+html[data-chess-pieces="ancientguard"] .chess-piece-choice,
+html.season-on[data-season][data-chess-pieces="ancientguard"] .chess-piece,
+html.season-on[data-season][data-chess-pieces="ancientguard"] .chess-drag,
+html.season-on[data-season][data-chess-pieces="ancientguard"] .chess-piece-choice {
+  color: transparent;
+  text-shadow: none;
+  background: center / 94% no-repeat;
+}
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="k"] { background-image: url("/img/chess/pieces/ancientguard/wk.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="q"] { background-image: url("/img/chess/pieces/ancientguard/wq.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="r"] { background-image: url("/img/chess/pieces/ancientguard/wr.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="b"] { background-image: url("/img/chess/pieces/ancientguard/wb.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="n"] { background-image: url("/img/chess/pieces/ancientguard/wn.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-w[data-piece="p"] { background-image: url("/img/chess/pieces/ancientguard/wp.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="k"] { background-image: url("/img/chess/pieces/ancientguard/bk.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="q"] { background-image: url("/img/chess/pieces/ancientguard/bq.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="r"] { background-image: url("/img/chess/pieces/ancientguard/br.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="b"] { background-image: url("/img/chess/pieces/ancientguard/bb.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="n"] { background-image: url("/img/chess/pieces/ancientguard/bn.svg"); }
+html[data-chess-pieces="ancientguard"] :is(.chess-piece, .chess-drag, .chess-piece-choice).is-b[data-piece="p"] { background-image: url("/img/chess/pieces/ancientguard/bp.svg"); }
+html[data-chess-pieces="darklegion"] .chess-piece,
+html[data-chess-pieces="ancientguard"] .chess-piece { filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.45)); }

@@ -779,7 +779,30 @@
       "bannedOnlineTpl": "Сетевая игра для вас закрыта администратором {{until}}.",
       "bannedChatTpl": "Чат для вас закрыт администратором {{until}}.",
       "bannedUntilTpl": "до {{date}}",
-      "bannedForever": "навсегда"
+      "bannedForever": "навсегда",
+      "skins": {
+        "title": "Оформление",
+        "board": "Доска",
+        "pieces": "Фигуры",
+        "boards": {
+          "classic": "Классика",
+          "green": "Зелёная",
+          "blue": "Голубая",
+          "gray": "Серая",
+          "purple": "Фиолетовая",
+          "coral": "Коралловая"
+        },
+        "piecesSets": {
+          "classic": "Классика",
+          "ivory": "Слоновая кость",
+          "metal": "Золото и серебро",
+          "redblue": "Красные и синие",
+          "darkfantasy": "Тёмное фэнтези",
+          "ancients": "Древние силы",
+          "darklegion": "Легион тьмы",
+          "ancientguard": "Стражи древних"
+        }
+      }
     },
     "higherLower": {
       "name": "Выше — ниже",

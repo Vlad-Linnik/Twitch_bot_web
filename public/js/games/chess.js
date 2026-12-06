@@ -189,43 +189,78 @@
     const size = Math.floor(Math.max(200, Math.min(maxW, maxH)));
     col.style.width = size + "px";
     side.style.height = wide ? size + barsH + "px" : "";
-    placeTop();
+    placeMargins();
   }
 
-  // The rating table: in the empty space left of the board when the window has it, in the menu
-  // otherwise. Shown only with the menu - during a game that space is the spectators' pile.
-  // The table narrows to what is free (TOP_MIN_W..TOP_MAX_W), and when the left margin alone is
-  // too narrow but the two margins together are not, the board and the panel step right by the
-  // difference - on a laptop the free space is split evenly and neither half fits a table. The
-  // step is kept during a game too, so the board does not jump sideways when one starts.
-  const TOP_MAX_W = 288; // px
-  const TOP_MIN_W = 200;
-  const TOP_GAP = 28; // px between the table and the board
-  const TOP_EDGE = 16; // px kept free at the window's edges
-  function placeTop() {
-    const block = $("chess-top-block");
-    const left = $("chess-top-left");
-    const menuSlot = $("chess-top-menu-slot");
-    if (!block || !left || !menuSlot) return;
+  // The two margins beside the board and the panel, used while the menu is open (during a game
+  // the left one is the spectators' pile): the rating table on the left, the games being played
+  // now on the right (#qm-lobby-panel, which only a logged-in visitor's page has). Each panel is
+  // MARGIN_MIN_W..MARGIN_MAX_W wide, and where one margin is narrower than the other the board
+  // and the panel step sideways (the step is kept during a game, so the board does not jump when
+  // one starts). What does not fit goes back to the menu: the table to its end, the live games
+  // into the online part of it. The table has the first claim on the room.
+  const MARGIN_MAX_W = 288; // px
+  const MARGIN_MIN_W = 200;
+  const MARGIN_GAP = 28; // px between a margin panel and the board or the panel
+  const MARGIN_EDGE = 16; // px kept free at the window's edges
+  function placeMargins() {
+    const top = $("chess-top-block");
+    const topSlot = $("chess-top-left");
+    const topHome = $("chess-top-menu-slot");
+    const live = $("qm-lobby-panel");
+    const liveSlot = $("chess-live-right");
+    const liveHome = $("chess-online-idle");
     const col = boardEl.closest(".chess-board-col");
     const side = document.querySelector(".chess-side");
     gameSection.style.transform = "";
     const colRect = col.getBoundingClientRect();
-    const leftRoom = colRect.left - TOP_EDGE - TOP_GAP;
-    const rightRoom = document.documentElement.clientWidth - side.getBoundingClientRect().right - TOP_EDGE;
-    const width = Math.min(TOP_MAX_W, leftRoom + Math.max(0, rightRoom));
-    const fits = WIDE.matches && width >= TOP_MIN_W;
-    const target = fits ? left : menuSlot;
-    if (block.parentNode !== target) target.appendChild(block);
-    left.hidden = !fits || panels.setup.hidden;
-    if (!fits) return;
-    const shift = Math.max(0, Math.ceil(width - leftRoom));
+    const sideRect = side.getBoundingClientRect();
+    const secRect = gameSection.getBoundingClientRect();
+    const L = colRect.left - MARGIN_EDGE - MARGIN_GAP;
+    const R = document.documentElement.clientWidth - sideRect.right - MARGIN_EDGE - MARGIN_GAP;
+    const total = L + Math.max(0, R);
+    const wide = WIDE.matches;
+    let topW = 0;
+    let liveW = 0;
+    if (wide && top && total >= MARGIN_MIN_W) {
+      if (live && total >= 2 * MARGIN_MIN_W) topW = liveW = Math.min(MARGIN_MAX_W, Math.floor(total / 2));
+      else topW = Math.min(MARGIN_MAX_W, total);
+    } else if (wide && live && total >= MARGIN_MIN_W) liveW = Math.min(MARGIN_MAX_W, total);
+    // Positive: the content steps right to free the left margin; negative: left, for the right one.
+    let shift = 0;
+    if (topW) shift = Math.max(0, topW - L);
+    if (liveW) {
+      const needRight = liveW - (R - shift);
+      if (needRight > 0) shift -= needRight;
+    }
+    shift = Math.round(shift);
     if (shift) gameSection.style.transform = "translateX(" + shift + "px)";
-    left.style.width = width + "px";
-    left.style.right = "calc(100% + " + TOP_GAP + "px)";
-    const b = boardEl.getBoundingClientRect();
-    left.style.top = b.top - colRect.top + "px";
-    left.style.maxHeight = b.height + "px";
+    const inMenuNow = !panels.setup.hidden;
+
+    if (top && topSlot && topHome) {
+      const target = topW ? topSlot : topHome;
+      if (top.parentNode !== target) target.appendChild(top);
+      topSlot.hidden = !topW || !inMenuNow;
+      if (topW) {
+        const b = boardEl.getBoundingClientRect();
+        topSlot.style.width = topW + "px";
+        topSlot.style.right = "calc(100% + " + MARGIN_GAP + "px)";
+        topSlot.style.top = b.top - colRect.top + "px";
+        topSlot.style.maxHeight = b.height + "px";
+      }
+    }
+    if (live && liveSlot && liveHome) {
+      const target = liveW ? liveSlot : liveHome;
+      if (live.parentNode !== target) target.appendChild(live);
+      liveSlot.hidden = !liveW || !inMenuNow;
+      if (liveW) {
+        const b = boardEl.getBoundingClientRect();
+        liveSlot.style.width = liveW + "px";
+        liveSlot.style.left = sideRect.right - secRect.left + MARGIN_GAP + "px";
+        liveSlot.style.top = b.top - secRect.top + "px";
+        liveSlot.style.maxHeight = b.height + "px";
+      }
+    }
   }
   window.addEventListener("resize", () => requestAnimationFrame(fitBoard));
 
@@ -1161,6 +1196,7 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "chess-piece-choice is-" + myColor;
+      b.dataset.piece = TYPE_CHAR[type];
       b.textContent = GLYPH[TYPE_CHAR[type]];
       b.addEventListener("click", () => {
         promotionEl.hidden = true;
@@ -2196,6 +2232,46 @@
     const saved = loadSavedGame();
     if (saved) startComputer(saved);
   });
+
+  // --- Board and piece skins: the visitor's own, kept in this browser ----------------------------
+  // The colours live in chess.css under html[data-chess-board] / html[data-chess-pieces]; "classic"
+  // removes the attribute, which also lets a seasonal skin show through.
+  const STORAGE_SKINS = "chess.skins.v1";
+  const BOARD_SKINS = ["classic", "green", "blue", "gray", "purple", "coral"];
+  // The illustrated sets (the first four after "classic") swap the glyph for a picture
+  // (public/img/chess/pieces/<set>/<w|b><piece>.svg), the glyph staying underneath as its text;
+  // the rest recolour the font's glyphs.
+  const PIECE_SKINS = ["classic", "darklegion", "ancientguard", "darkfantasy", "ancients", "ivory", "metal", "redblue"];
+  const skins = { board: "classic", pieces: "classic" };
+  function applySkins() {
+    const html = document.documentElement;
+    if (skins.board === "classic") delete html.dataset.chessBoard;
+    else html.dataset.chessBoard = skins.board;
+    if (skins.pieces === "classic") delete html.dataset.chessPieces;
+    else html.dataset.chessPieces = skins.pieces;
+    for (const b of document.querySelectorAll("[data-board-skin]")) b.setAttribute("aria-checked", String(b.dataset.boardSkin === skins.board));
+    for (const b of document.querySelectorAll("[data-piece-skin]")) b.setAttribute("aria-checked", String(b.dataset.pieceSkin === skins.pieces));
+  }
+  const savedSkins = readJson(STORAGE_SKINS);
+  if (savedSkins) {
+    if (BOARD_SKINS.includes(savedSkins.board)) skins.board = savedSkins.board;
+    if (PIECE_SKINS.includes(savedSkins.pieces)) skins.pieces = savedSkins.pieces;
+  }
+  applySkins();
+  for (const b of document.querySelectorAll("[data-board-skin]")) {
+    b.addEventListener("click", () => {
+      skins.board = b.dataset.boardSkin;
+      writeJson(STORAGE_SKINS, skins);
+      applySkins();
+    });
+  }
+  for (const b of document.querySelectorAll("[data-piece-skin]")) {
+    b.addEventListener("click", () => {
+      skins.pieces = b.dataset.pieceSkin;
+      writeJson(STORAGE_SKINS, skins);
+      applySkins();
+    });
+  }
 
   // --- Boot ---------------------------------------------------------------------------------------
   const settings = readJson(STORAGE_SETTINGS);

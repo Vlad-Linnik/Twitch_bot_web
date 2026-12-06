@@ -779,7 +779,30 @@
       "bannedOnlineTpl": "An admin has closed online play for you {{until}}.",
       "bannedChatTpl": "An admin has closed the chat for you {{until}}.",
       "bannedUntilTpl": "until {{date}}",
-      "bannedForever": "for good"
+      "bannedForever": "for good",
+      "skins": {
+        "title": "Appearance",
+        "board": "Board",
+        "pieces": "Pieces",
+        "boards": {
+          "classic": "Classic",
+          "green": "Green",
+          "blue": "Blue",
+          "gray": "Gray",
+          "purple": "Purple",
+          "coral": "Coral"
+        },
+        "piecesSets": {
+          "classic": "Classic",
+          "ivory": "Ivory",
+          "metal": "Gold and silver",
+          "redblue": "Red and blue",
+          "darkfantasy": "Dark fantasy",
+          "ancients": "Ancient powers",
+          "darklegion": "Dark legion",
+          "ancientguard": "Ancient guard"
+        }
+      }
     },
     "higherLower": {
       "name": "Higher or Lower",
