@@ -29,6 +29,15 @@ const gameRunFlagsRepo = require("../db/gameRunFlagsRepo");
 const gameRunRecheck = require("../lib/gameReplay/recheck");
 const { SOLO_GAMES } = require("../lib/gameReplay");
 const gamesCatalog = require("../data/gamesCatalog");
+const {
+  parseTimeControl,
+  timeControlParts,
+  MIN_MINUTES,
+  MAX_MINUTES,
+  MIN_INCREMENT_S,
+  MAX_INCREMENT_S,
+} = require("../lib/chessTimeControl");
+const timeControlLimits = { MIN_MINUTES, MAX_MINUTES, MIN_INCREMENT_S, MAX_INCREMENT_S };
 const { SUPPORTED_LOCALES } = require("../config/i18n");
 const profileCacheRepo = require("../db/profileCacheRepo");
 const annualRecapJob = require("../jobs/annualRecap");
@@ -799,7 +808,8 @@ router.get("/admin/games", requireAdmin, async (req, res, next) => {
         categoryId: settings?.categoryId ? String(settings.categoryId) : "",
       };
     });
-    res.render("adminGames", { tab: "games", games, categories, flash: req.query.flash || null });
+    const timeControl = timeControlParts(await gameCatalogRepo.getTimeControl("chess"));
+    res.render("adminGames", { tab: "games", games, categories, timeControl, timeControlLimits, flash: req.query.flash || null });
   } catch (err) {
     next(err);
   }
@@ -817,6 +827,26 @@ router.post("/admin/games/:id/toggle-visibility", settingsWriteLimiter, requireA
       target: game.id,
     });
     res.redirect(`/admin/games?flash=${hidden ? "gameHidden" : "gameShown"}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Online chess's time control. Saved for games created from now on: every game keeps the control
+// it started with (lib/chessMatch.js), so a game in progress is never touched.
+router.post("/admin/games/chess/time-control", settingsWriteLimiter, requireAdmin, verifyToken, async (req, res, next) => {
+  try {
+    const tc = parseTimeControl({ minutes: req.body.minutes, increment: req.body.increment });
+    if (!tc) return res.redirect("/admin/games?flash=timeControlInvalid");
+    const saved = await gameCatalogRepo.setTimeControl("chess", tc);
+    const parts = timeControlParts(saved);
+    await adminActionLogsRepo.logAction({
+      admin: req.user,
+      action: "game.setTimeControl",
+      target: "chess",
+      details: `${parts.minutes}+${parts.increment}`,
+    });
+    res.redirect("/admin/games?flash=timeControlSaved");
   } catch (err) {
     next(err);
   }

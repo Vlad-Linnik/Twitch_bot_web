@@ -13,6 +13,7 @@ const replayCodec = require("../public/js/games/engines/replayCodec");
 const { verifyToken } = require("../middleware/csrf");
 const { gameRunStartLimiter, gameScoreSubmitLimiter } = require("../middleware/rateLimiters");
 const requireLogin = require("../middleware/requireLogin");
+const { timeControlParts } = require("../lib/chessTimeControl");
 
 const router = express.Router();
 
@@ -228,7 +229,9 @@ router.get("/games/chess", async (req, res, next) => {
     // ?invite=<code> opens the page on someone's invite link (realtime/quickMatchManager.js's
     // "Invites"); the page asks the server who sent it once its socket is up.
     const invite = typeof req.query.invite === "string" && /^[\w-]{6,16}$/.test(req.query.invite) ? req.query.invite : null;
-    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req), inviteCode: invite, myRating });
+    // The online time control as the page says it ("5+3"); an admin setting (/admin/games).
+    const timeControl = timeControlParts(await gameCatalogRepo.getTimeControl(GAME_CHESS));
+    res.render("gameChess", { leaderboard, embedWatch: watchRoomParam(req), inviteCode: invite, myRating, timeControl });
   } catch (err) {
     next(err);
   }

@@ -14,6 +14,7 @@ const spectatorHubManager = require("./spectatorHubManager");
 const donationMediaManager = require("./donationMediaManager");
 const battleshipEngine = require("../lib/battleshipEngine");
 const chessMatch = require("../lib/chessMatch");
+const gameCatalogRepo = require("../db/gameCatalogRepo");
 
 const HEARTBEAT_MS = 30 * 1000;
 
@@ -23,6 +24,9 @@ const HEARTBEAT_MS = 30 * 1000;
 function buildHandlers() {
   const handlers = new Map();
   handlers.set("/ws/durak-multiplayer", durakRoomManager);
+  // Read the chess time control once now, so the first game after a restart does not start on
+  // the default while the setting is still on its way from the database.
+  gameCatalogRepo.getTimeControl("chess").catch((err) => console.error("[socketServer] chess time control:", err.message));
   handlers.set(
     "/ws/battleship",
     createQuickMatchManager({ game: "battleship", rated: true, mode: "turn-based", engine: battleshipEngine })
@@ -35,7 +39,9 @@ function buildHandlers() {
       game: "chess",
       rated: true,
       mode: "turn-based",
-      engine: chessMatch,
+      // Each game starts on the time control in force at that moment (an admin setting on
+      // /admin/games) and keeps it, so changing the setting never touches a game in progress.
+      engine: { ...chessMatch, createInitialState: () => chessMatch.createInitialState(gameCatalogRepo.peekTimeControl("chess")) },
       disconnectGraceMs: 60 * 1000,
       playerInfo: true,
       invites: true,

@@ -1,4 +1,10 @@
 <% const embedWatch = locals.embedWatch || null; %>
+<%
+  // The online time control in force (an admin setting), as the texts below say it.
+  const tc = locals.timeControl || { minutes: 5, increment: 3 };
+  const tcLong = t(tc.increment ? 'games.chess.tcLong' : 'games.chess.tcLongNoIncrement', tc);
+  const tcShort = t(tc.increment ? 'games.chess.tcShort' : 'games.chess.tcShortNoIncrement', tc);
+%>
 <%- include('partials/head', { title: t('games.chess.name') }) %>
 <link rel="stylesheet" href="<%= asset('/css/chess.css') %>" />
 <% if (!embedWatch) { %><%- include('partials/nav') %><% } %>
@@ -77,7 +83,7 @@
                   <div class="min-w-0">
                     <p id="chess-invite-from" class="text-neutral-100 font-medium" data-tpl="<%= t('games.chess.inviteFromTpl') %>"></p>
                     <p id="chess-invite-terms" class="text-sm text-neutral-400"
-                       data-rated="<%= t('games.chess.inviteTermsRated') %>" data-unrated="<%= t('games.chess.inviteTermsUnrated') %>"></p>
+                       data-rated="<%= t('games.chess.inviteTermsRated', { control: tcShort }) %>" data-unrated="<%= t('games.chess.inviteTermsUnrated', { control: tcShort }) %>"></p>
                   </div>
                 </div>
                 <button type="button" id="chess-invite-accept"
@@ -98,7 +104,7 @@
             <button type="button" id="chess-open-online" class="chess-menu-card">
               <span class="chess-menu-card-icon" aria-hidden="true">&#9822;&#65038;</span>
               <span class="chess-menu-card-title"><%= t('games.chess.menuOnlineTitle') %></span>
-              <span class="chess-menu-card-sub"><%= t('games.chess.menuOnlineSub') %></span>
+              <span class="chess-menu-card-sub"><%= t('games.chess.menuOnlineSub', { control: tcLong }) %></span>
               <% if (user) { %>
                 <span class="chess-menu-card-stat"><%= t('games.chess.myRatingLabel') %>: <b id="chess-my-rating" data-new="<%= t('games.chess.newPlayer') %>"></b></span>
               <% } else { %>
@@ -147,7 +153,7 @@
           <div id="chess-menu-online" hidden class="chess-menu-sub">
             <button type="button" class="chess-menu-back" data-menu-back><span aria-hidden="true">&larr;</span> <%= t('games.chess.back') %></button>
             <h2 class="text-lg font-semibold text-neutral-100"><%= t('games.chess.menuOnlineTitle') %></h2>
-            <p class="text-sm text-neutral-500 mt-1 mb-4"><%= t('games.chess.onlineDesc') %></p>
+            <p class="text-sm text-neutral-500 mt-1 mb-4"><%= t('games.chess.onlineDesc', { control: tcLong }) %></p>
             <% if (user) { %>
               <div id="chess-online-idle">
                 <button type="button" id="chess-queue-button"
@@ -168,7 +174,7 @@
               <div id="chess-online-invite" hidden>
                 <p class="text-neutral-200 mb-1"><%= t('games.chess.inviteWaiting') %></p>
                 <p id="chess-invite-waiting-terms" class="text-xs text-neutral-500 mb-3"
-                   data-rated="<%= t('games.chess.inviteTermsRated') %>" data-unrated="<%= t('games.chess.inviteTermsUnrated') %>"></p>
+                   data-rated="<%= t('games.chess.inviteTermsRated', { control: tcShort }) %>" data-unrated="<%= t('games.chess.inviteTermsUnrated', { control: tcShort }) %>"></p>
                 <div class="flex gap-2">
                   <input type="text" id="chess-invite-link" readonly
                          class="flex-1 min-w-0 rounded-lg bg-neutral-950 border border-neutral-700 px-3 py-2 text-sm text-neutral-200" />

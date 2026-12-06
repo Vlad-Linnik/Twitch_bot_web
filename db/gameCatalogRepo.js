@@ -57,6 +57,38 @@ async function setCategory(gameId, categoryId) {
   await settingsCol.updateOne({ _id: gameId }, { $set: { categoryId: value } }, { upsert: true });
 }
 
+// `timeControl` ({initialMs, incrementMs}) is online chess's clock, set on /admin/games. A room is
+// created synchronously inside the socket handler, so the value is kept in memory and read with
+// peekTimeControl(); it is refreshed from the database every few seconds and at once on a save
+// (the other process, if any, catches up within the refresh).
+const { normalizeTimeControl } = require("../lib/chessTimeControl");
+const TIME_CONTROL_REFRESH_MS = 5000;
+const timeControlCache = new Map(); // gameId -> { value, at }
+
+async function getTimeControl(gameId) {
+  await ensureInitialized();
+  const doc = await settingsCol.findOne({ _id: gameId }, { projection: { timeControl: 1 } });
+  const value = normalizeTimeControl(doc && doc.timeControl);
+  timeControlCache.set(gameId, { value, at: Date.now() });
+  return value;
+}
+
+function peekTimeControl(gameId) {
+  const hit = timeControlCache.get(gameId);
+  if (!hit || Date.now() - hit.at > TIME_CONTROL_REFRESH_MS) {
+    getTimeControl(gameId).catch((err) => console.error("[gameCatalog] Failed to read the time control:", err.message));
+  }
+  return hit ? hit.value : normalizeTimeControl(null);
+}
+
+async function setTimeControl(gameId, timeControl) {
+  await ensureInitialized();
+  const value = normalizeTimeControl(timeControl);
+  await settingsCol.updateOne({ _id: gameId }, { $set: { timeControl: value } }, { upsert: true });
+  timeControlCache.set(gameId, { value, at: Date.now() });
+  return value;
+}
+
 const ANTI_CHEAT_MODES = ["off", "observe", "enforce"];
 const DEFAULT_ANTI_CHEAT_MODE = "observe";
 
@@ -120,6 +152,9 @@ module.exports = {
   DEFAULT_ANTI_CHEAT_MODE,
   getAntiCheatMode,
   setAntiCheatMode,
+  getTimeControl,
+  peekTimeControl,
+  setTimeControl,
   getSettingsMap,
   setHidden,
   setCategory,

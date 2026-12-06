@@ -58,6 +58,28 @@
     </div>
   </section>
 
+  <%# --- Online chess time control --------------------------------------- %>
+  <section class="mb-12">
+    <h2 class="text-lg font-semibold text-neutral-100 mb-1"><%= t('admin.games.timeControlHeading') %></h2>
+    <p class="text-xs text-neutral-600 mb-4"><%= t('admin.games.timeControlHint') %></p>
+    <form method="post" action="/admin/games/chess/time-control" data-transition="instant" class="flex items-end flex-wrap gap-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label class="text-sm text-neutral-300">
+        <span class="block text-xs text-neutral-500 mb-1"><%= t('admin.games.timeControlMinutes') %></span>
+        <input type="number" name="minutes" required step="1"
+               min="<%= timeControlLimits.MIN_MINUTES %>" max="<%= timeControlLimits.MAX_MINUTES %>" value="<%= timeControl.minutes %>"
+               class="w-28 rounded-md bg-neutral-950 border border-neutral-700 px-3 py-1.5 text-neutral-100" />
+      </label>
+      <label class="text-sm text-neutral-300">
+        <span class="block text-xs text-neutral-500 mb-1"><%= t('admin.games.timeControlIncrement') %></span>
+        <input type="number" name="increment" required step="1"
+               min="<%= timeControlLimits.MIN_INCREMENT_S %>" max="<%= timeControlLimits.MAX_INCREMENT_S %>" value="<%= timeControl.increment %>"
+               class="w-28 rounded-md bg-neutral-950 border border-neutral-700 px-3 py-1.5 text-neutral-100" />
+      </label>
+      <button type="submit" class="px-4 py-1.5 rounded-md bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium transition-colors"><%= t('admin.games.save') %></button>
+    </form>
+  </section>
+
   <%# --- Categories (moderator) ---------------------------------------- %>
   <section>
     <h2 class="text-lg font-semibold text-neutral-100 mb-1"><%= t('admin.games.categoriesHeading') %></h2>
