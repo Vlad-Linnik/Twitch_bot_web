@@ -2785,7 +2785,7 @@
       "purple": "Purple"
     },
     "every": "every",
-    "variablesHint": "Your own variable: #name. Built-in: #username (who called it), #touser (first word after the command, else the @-target, else the caller), #argument1…#argument9 and #args (words after the command), #rand(1-100), #pick(rock|paper|scissors), #channel, #game, #time, #date. Fallback text for an empty value goes in parentheses: #argument1(everyone). Glued to text — empty parentheses: #deaths()times. To keep # as plain text — \\#name.",
+    "variablesHint": "Your own variable: #name. Built-in: #username (who called it), #touser (first word after the command, else the @-target, else the caller), #argument1…#argument9 and #args (words after the command), #rand(1-100), #pick(rock|paper|scissors), #channel, #game, #time, #date, #chesstop (the site's chess top; #chesstop(1) - first place), #chessname(1), #chessrating(1). Fallback text for an empty value goes in parentheses: #argument1(everyone). Glued to text — empty parentheses: #deaths()times. To keep # as plain text — \\#name.",
     "categoryOverridesHeading": "Text by stream category",
     "categoryOverridesHint": "Optional: different text for different categories (e.g. \"Dota 2\"). The name must exactly match the stream's Twitch category. Blank rows are ignored.",
     "categoryOverridesBadge": "by category",
@@ -4248,6 +4248,7 @@
       "fallback_too_long": "{{raw}}: the fallback text is longer than 100 characters",
       "range": "{{raw}}: needs a range of whole numbers, e.g. #rand(1-100) or #rand(-10..10)",
       "pick": "{{raw}}: needs options separated by |, e.g. #pick(yes|no)",
+      "place": "{{raw}}: the parentheses hold a place in the top - a number from 1 to 10, e.g. #chessname(1); without them #chesstop prints the whole top",
       "unknown_grammar": "{{raw}}: invalid parameters"
     },
     "group": {
@@ -4255,7 +4256,8 @@
       "viewer": "About the viewer",
       "stream": "About the stream",
       "random": "Random",
-      "args": "Command arguments"
+      "args": "Command arguments",
+      "chess": "Chess on the site"
     },
     "builtin": {
       "username": {
@@ -4297,13 +4299,26 @@
       "args": {
         "desc": "All the words after the command, up to 200 characters. Links and banned words are cut out.",
         "example": "!echo hi all → hi all"
+      },
+      "chesstop": {
+        "desc": "The site's online chess top 10 in one line. A place in parentheses gives only that place: name and rating. Updated within a minute of a game.",
+        "example": "#chesstop(1) → Vasya (1532)"
+      },
+      "chessname": {
+        "desc": "Name of the player at the place in parentheses (without them, first place). An empty place is empty.",
+        "example": "#chessname(2) → Petya"
+      },
+      "chessrating": {
+        "desc": "Rating of the player at the place in parentheses (without them, first place).",
+        "example": "#chessrating(1) → 1532"
       }
     },
     "sample": {
       "username": "Vasya",
       "touser": "Petya",
       "args": "one two three",
-      "game": "Path of Exile"
+      "game": "Path of Exile",
+      "chessNames": "Vasya Petya Masha"
     }
   },
   "donationMedia": {

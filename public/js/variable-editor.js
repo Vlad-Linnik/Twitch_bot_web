@@ -385,6 +385,19 @@
             return now.toLocaleTimeString(document.documentElement.lang || undefined, { hour: "2-digit", minute: "2-digit" });
           case "date":
             return now.toLocaleDateString(document.documentElement.lang || undefined, { day: "numeric", month: "long", year: "numeric" });
+          // Same meaning as the bot's (CustomCommands.resolveBuiltin), over a made-up table.
+          case "chesstop":
+          case "chessname":
+          case "chessrating": {
+            const rows = samples.chess || [];
+            const place = VT.parsePlace(params);
+            if (name === "chesstop" && !place) return rows.map((r, i) => `${i + 1}. ${r.name} (${r.rating})`).join(", ");
+            const row = rows[(place || 1) - 1];
+            if (!row) return "";
+            if (name === "chessname") return row.name;
+            if (name === "chessrating") return String(row.rating);
+            return `${row.name} (${row.rating})`;
+          }
           default:
             return orFallback(samples[name] || "");
         }

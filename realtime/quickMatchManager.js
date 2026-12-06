@@ -68,6 +68,7 @@ function sendError(ws, error) {
 // screen in the room; the page owns the pictures, the server only the closed set of ids.
 // chat: true - a text chat between the two players, shown to spectators as well ("chat"),
 // cleaned by lib/gameChat.js; the room keeps the last CHAT_HISTORY lines for whoever arrives late.
+// onRated: () => void - called after a finished rated game's new ratings are saved.
 // invites: true lets a player create a private link instead of queueing (createInvite /
 // cancelInvite, and peekInvite / joinInvite for whoever opens it), rated or not as the host chose
 // - see "Invites" below. playerInfo: true sends both seats' avatar and rating ("playersInfo", once the lookups return)
@@ -83,6 +84,9 @@ function sendError(ws, error) {
 function createQuickMatchManager(config) {
   const { game, rated, mode, engine } = config;
   const playerInfo = !!config.playerInfo;
+  // Called once the ratings of a finished rated game are saved (chess republishes its top for the
+  // bot's chat variables, db/chessTopRepo.js).
+  const onRated = typeof config.onRated === "function" ? config.onRated : null;
   const invitesEnabled = !!config.invites;
   const stickerIds = new Set(config.stickers || []);
   const chatEnabled = !!config.chat;
@@ -818,6 +822,7 @@ function createQuickMatchManager(config) {
         await Promise.all(
           room.players.map((p, i) => gameScoresRepo.applyEloDelta(game, p.userId, deltas[i], durakElo.DEFAULT_RATING))
         );
+        if (onRated) onRated();
       } catch (err) {
         console.error(`[quickMatchManager:${game}] failed to update rating:`, err);
         deltas = null;

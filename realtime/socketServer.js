@@ -15,6 +15,7 @@ const donationMediaManager = require("./donationMediaManager");
 const battleshipEngine = require("../lib/battleshipEngine");
 const chessMatch = require("../lib/chessMatch");
 const gameCatalogRepo = require("../db/gameCatalogRepo");
+const chessTopRepo = require("../db/chessTopRepo");
 
 const HEARTBEAT_MS = 30 * 1000;
 
@@ -27,6 +28,7 @@ function buildHandlers() {
   // Read the chess time control once now, so the first game after a restart does not start on
   // the default while the setting is still on its way from the database.
   gameCatalogRepo.getTimeControl("chess").catch((err) => console.error("[socketServer] chess time control:", err.message));
+  chessTopRepo.startChessTopPublisher();
   handlers.set(
     "/ws/battleship",
     createQuickMatchManager({ game: "battleship", rated: true, mode: "turn-based", engine: battleshipEngine })
@@ -44,6 +46,8 @@ function buildHandlers() {
       engine: { ...chessMatch, createInitialState: () => chessMatch.createInitialState(gameCatalogRepo.peekTimeControl("chess")) },
       disconnectGraceMs: 60 * 1000,
       playerInfo: true,
+      // The bot's #chesstop variables read the top from the shared db; a game changes it.
+      onRated: () => chessTopRepo.publishChessTop(),
       invites: true,
       // The same reactions as online Durak (public/images/games/durak/stickers/).
       stickers: ["subprise", "bloodtrail", "jokerge", "latege"],
