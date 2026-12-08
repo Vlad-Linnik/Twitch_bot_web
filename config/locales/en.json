@@ -4959,6 +4959,10 @@
       "sub": "The year's best results in the site's games among the people who wrote in this chat.",
       "players": "players: {{n}}",
       "durakOnline": "Durak online",
+      "higherLower": {
+        "words": "Higher or Lower: words",
+        "emotes": "Higher or Lower: emotes"
+      },
       "unit": {
         "rating": "rating",
         "wins": "wins",

@@ -30,6 +30,7 @@ const { isAllowedImageUrl } = require("../lib/emoteImageHosts");
 const { categoryKey } = require("../lib/streamHours");
 const { canEditSectionAt } = require("../middleware/permissions");
 const { canModerateDiscussion } = require("../lib/discussion");
+const { isBoardOfChannel } = require("../lib/gameScoreKeys");
 
 const MOMENTS_SHOWN = 6;
 
@@ -106,12 +107,15 @@ async function categoryLinks(channel, names, permission) {
 // What a site game's GameScores number is. The online games keep an Elo rating there (realtime/
 // durakElo.js, quickMatchManager), the offline Durak a count of wins, every other game its record -
 // three different things that must not share a caption. Online Durak shares its catalog card with
-// the offline one, so it gets a name of its own.
+// the offline one, so it gets a name of its own; so do the two boards of "Higher or lower" (words and
+// emotes, separate GameScores keys), which would otherwise read as one game listed twice.
 const RATING_GAMES = new Set(["durak-multiplayer", "battleship", "chess"]);
 function siteGameMeta(gameId) {
   const id = String(gameId);
   if (id === "durak-multiplayer") return { unit: "rating", titleKey: "recap.siteGames.durakOnline" };
   if (id === "durak") return { unit: "wins", titleKey: null };
+  const hl = /^higher-lower-(words|emotes)-/.exec(id);
+  if (hl) return { unit: "best", titleKey: `recap.siteGames.higherLower.${hl[1]}` };
   return { unit: RATING_GAMES.has(id) ? "rating" : "best", titleKey: null };
 }
 
@@ -178,7 +182,7 @@ router.get("/:channel/recap/:year", recapPage, async (req, res, next) => {
     const mod = d.moderation;
     const isShownGame = shownGame(await hiddenGameIds());
     const siteGames = (d.siteGames || [])
-      .filter((g) => isShownGame(g.game))
+      .filter((g) => isShownGame(g.game) && isBoardOfChannel(g.game, channel.channelLogin))
       .map((g) => ({ ...g, ...siteGameMeta(g.game), entry: gameEntry(g.game), top: g.top.filter((u) => visible(u.userId)) }))
       .filter((g) => g.top.length);
     const cats = d.categories.list.slice(0, 8);

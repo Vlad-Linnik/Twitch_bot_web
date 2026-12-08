@@ -19,6 +19,7 @@ const { clipsInWindow, videoStarts } = require("../twitch/clips");
 const emoteImages = require("../twitch/emoteImages");
 const { LIFETIME_BUCKET } = require("../lib/textStats");
 const recap = require("../lib/annualRecap");
+const { isBoardOfChannel } = require("../lib/gameScoreKeys");
 
 const withHash = (login) => `#${String(login).toLowerCase().replace(/^#/, "")}`;
 
@@ -289,8 +290,7 @@ async function siteGameTops(users, login, start, end) {
   const byGame = new Map();
   for (const r of rows) {
     const game = String(r.game);
-    const variant = /^(higher-lower-(?:words|emotes)|guess-chatter)-(.+)$/.exec(game);
-    if (variant && variant[2] !== login) continue;
+    if (!isBoardOfChannel(game, login)) continue;
     const user = users.get(String(r.userId));
     if (!user) continue;
     if (!byGame.has(game)) byGame.set(game, []);

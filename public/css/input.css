@@ -3433,7 +3433,11 @@ html.js [data-quiz-rest] {
 .recap-emote-tile img { height: 2rem; width: auto; }
 .recap-word-fill { background: linear-gradient(90deg, rgb(126 34 206 / 0.55), rgb(192 132 252 / 0.25)); }
 .recap-word-fill-peak { background: linear-gradient(90deg, rgb(217 119 6 / 0.6), rgb(253 230 138 / 0.25)); }
-.recap-tile { border: 1px solid rgb(255 255 255 / 0.08); border-left-width: 4px; background: rgb(255 255 255 / 0.03); }
+.recap-tile { min-width: 0; border: 1px solid rgb(255 255 255 / 0.08); border-left-width: 4px; background: rgb(255 255 255 / 0.03); }
+/* A tile's emote gives way to the number: a wide one (a caption emote) shrinks inside the tile
+   and keeps its proportions instead of spilling into the neighbouring tile. */
+.recap-tile dd { display: flex; align-items: center; min-width: 0; }
+.recap-tile dd .recap-heading-emote { flex: 0 1 auto; min-width: 0; max-width: 100%; object-fit: contain; object-position: left center; }
 .recap-tile-delete { border-left-color: rgb(125 211 252); }
 .recap-tile-delete dd { color: rgb(186 230 253); }
 .recap-tile-timeout { border-left-color: rgb(251 191 36); }
