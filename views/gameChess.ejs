@@ -334,16 +334,17 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg> <%= t('games.chess.report.button') %>
             </button>
           </div>
-          <%# A report about the opponent: an insult in the chat, or cheating. Sent to the site's
+          <%# A report about the opponent: an insult in the chat, cheating, or both at once (one report
+              per reason). Sent to the site's
               admins (routes/games.js -> /admin/game-reports). %>
           <div id="chess-report" hidden class="chess-report">
             <p class="text-sm font-medium text-neutral-100 mb-2"><%= t('games.chess.report.title') %></p>
-            <div class="chess-report-kinds" role="radiogroup" aria-label="<%= t('games.chess.report.title') %>">
-              <button type="button" role="radio" data-report-kind="chat" class="chess-report-kind">
+            <div class="chess-report-kinds" role="group" aria-label="<%= t('games.chess.report.title') %>">
+              <button type="button" role="checkbox" aria-checked="false" data-report-kind="chat" class="chess-report-kind">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v4M12 14.2v.1"/></svg>
                 <span><%= t('games.chess.report.kindChat') %></span>
               </button>
-              <button type="button" role="radio" data-report-kind="cheat" class="chess-report-kind">
+              <button type="button" role="checkbox" aria-checked="false" data-report-kind="cheat" class="chess-report-kind">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01M9 16.5h6M3 12v3M21 12v3"/></svg>
                 <span><%= t('games.chess.report.kindCheat') %></span>
               </button>

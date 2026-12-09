@@ -203,11 +203,19 @@
   const MARGIN_MIN_W = 200;
   const MARGIN_GAP = 28; // px between a margin panel and the board or the panel
   const MARGIN_EDGE = 16; // px kept free at the window's edges
+  // The spectators' pile (views/partials/spectatorCluster.ejs's fixed variant, shown from the xl
+  // breakpoint up) stands in the left margin during a game. Its column is w-40; the board steps
+  // right when the margin is narrower than that, and the pile is centred in whatever margin there is.
+  const PILE_W = 160;
+  const PILE_SHOWN = window.matchMedia("(min-width: 1280px)");
   function placeMargins() {
     const top = $("chess-top-block");
     const topSlot = $("chess-top-left");
     const topHome = $("chess-top-menu-slot");
-    const live = $("qm-lobby-panel");
+    // A spectator's embedded page (the /games/watch hub's frame) never shows the menu, so the live
+    // games panel has no place there - reserving its margin only pushed the board onto the pile
+    // and left a hole on the right.
+    const live = embedRoom ? null : $("qm-lobby-panel");
     const liveSlot = $("chess-live-right");
     const liveHome = $("chess-online-idle");
     const col = boardEl.closest(".chess-board-col");
@@ -233,9 +241,22 @@
       const needRight = liveW - (R - shift);
       if (needRight > 0) shift -= needRight;
     }
+    const inMenuNow = !panels.setup.hidden;
+    const pile = $("spectator-cluster");
+    const pileShown = !!pile && wide && !inMenuNow && PILE_SHOWN.matches;
+    if (pileShown) {
+      const needL = PILE_W + MARGIN_EDGE + MARGIN_GAP;
+      const roomRight = Math.max(0, R - shift);
+      if (L + MARGIN_EDGE + MARGIN_GAP + shift < needL) shift += Math.min(roomRight, needL - (L + MARGIN_EDGE + MARGIN_GAP + shift));
+    }
     shift = Math.round(shift);
     if (shift) gameSection.style.transform = "translateX(" + shift + "px)";
-    const inMenuNow = !panels.setup.hidden;
+    if (pile) {
+      if (pileShown) {
+        const free = colRect.left + shift - MARGIN_GAP;
+        pile.style.left = Math.max(MARGIN_EDGE, Math.round((free - PILE_W) / 2)) + "px";
+      } else pile.style.left = "";
+    }
 
     if (top && topSlot && topHome) {
       const target = topW ? topSlot : topHome;
@@ -1992,15 +2013,16 @@
   }
 
   // --- Reports ------------------------------------------------------------------------------------
-  // A player reports the opponent: an insult in the chat, or cheating. During an online game, after
-  // it, and on the game's own page (review) for its two players.
+  // A player reports the opponent: an insult in the chat, cheating, or both. During an online game,
+  // after it, and on the game's own page (review) for its two players. Each reason chosen is its own
+  // report (one request each): the two are judged apart and each has its own rules on the server.
   const reportBtn = $("chess-report-btn");
   const reportEl = $("chess-report");
   const reportMsgEl = $("chess-report-msg");
   const reportSendEl = $("chess-report-send");
   const reportCommentEl = $("chess-report-comment");
   const csrf = root.dataset.csrf || "";
-  let reportKind = null;
+  let reportKinds = new Set();
   let reportedKinds = new Set();
   let reportBusy = false;
 
@@ -2020,9 +2042,21 @@
       const done = reportedKinds.has(k);
       b.disabled = done;
       b.classList.toggle("is-done", done);
-      b.setAttribute("aria-checked", String(reportKind === k));
+      b.setAttribute("aria-checked", String(reportKinds.has(k) && !done));
     }
-    reportSendEl.disabled = reportBusy || !reportKind || reportedKinds.has(reportKind);
+    reportSendEl.disabled = reportBusy || !pendingKinds().length;
+  }
+
+  // The chosen reasons not yet sent, in the buttons' order.
+  function pendingKinds() {
+    return [...reportEl.querySelectorAll("[data-report-kind]")]
+      .map((b) => b.dataset.reportKind)
+      .filter((k) => reportKinds.has(k) && !reportedKinds.has(k));
+  }
+
+  function kindLabel(kind) {
+    const b = reportEl.querySelector('[data-report-kind="' + kind + '"] span');
+    return b ? b.textContent.trim() : kind;
   }
 
   function showReportMsg(text, ok) {
@@ -2059,7 +2093,7 @@
   }
 
   function resetReports() {
-    reportKind = null;
+    reportKinds = new Set();
     reportedKinds = new Set();
     reportBusy = false;
     reportCommentEl.value = "";
@@ -2078,19 +2112,16 @@
   });
   for (const b of reportEl.querySelectorAll("[data-report-kind]")) {
     b.addEventListener("click", () => {
-      reportKind = b.dataset.reportKind;
+      const k = b.dataset.reportKind;
+      if (reportKinds.has(k)) reportKinds.delete(k);
+      else reportKinds.add(k);
       showReportMsg("", true);
       renderReport();
     });
   }
-  reportSendEl.addEventListener("click", async () => {
-    const id = reportGameId();
-    if (!id || !reportKind || reportBusy) return;
-    reportBusy = true;
-    renderReport();
-    const kind = reportKind;
+  async function sendReport(id, kind, comment) {
     try {
-      const body = new URLSearchParams({ _csrf: csrf, kind, comment: reportCommentEl.value });
+      const body = new URLSearchParams({ _csrf: csrf, kind, comment });
       const r = await fetch("/games/chess/game/" + encodeURIComponent(id) + "/report", {
         method: "POST",
         credentials: "same-origin",
@@ -2098,18 +2129,48 @@
         body,
       });
       const data = await r.json().catch(() => ({}));
-      if (r.ok && data.ok) {
-        reportedKinds.add(kind);
-        reportKind = null;
-        reportCommentEl.value = "";
-        playReportSound();
-        showReportMsg(i18n.report.sent, true);
-      } else {
-        if (data.error === "already-reported") reportedKinds.add(kind);
-        showReportMsg(i18n.report.errors[data.error] || i18n.report.errors.generic, false);
-      }
+      if (r.ok && data.ok) return null;
+      return data.error || "generic";
     } catch (_) {
-      showReportMsg(i18n.report.errors.generic, false);
+      return "generic";
+    }
+  }
+
+  reportSendEl.addEventListener("click", async () => {
+    const id = reportGameId();
+    const kinds = pendingKinds();
+    if (!id || !kinds.length || reportBusy) return;
+    reportBusy = true;
+    renderReport();
+    const comment = reportCommentEl.value;
+    const failed = [];
+    let sent = 0;
+    // One after another, not at once: the server's per-user limiter and the unique index are
+    // simpler to reason about with requests that do not overlap.
+    for (const kind of kinds) {
+      const error = await sendReport(id, kind, comment);
+      if (!error) {
+        sent++;
+        reportedKinds.add(kind);
+        reportKinds.delete(kind);
+      } else {
+        if (error === "already-reported") {
+          reportedKinds.add(kind);
+          reportKinds.delete(kind);
+        }
+        failed.push({ kind, error });
+      }
+    }
+    if (sent) playReportSound();
+    if (!failed.length) {
+      reportCommentEl.value = "";
+      showReportMsg(i18n.report.sent, true);
+    } else {
+      const errText = (e) => i18n.report.errors[e] || i18n.report.errors.generic;
+      // With one reason chosen the error speaks for itself; with two, say which one it is about.
+      const lines = failed.map((f) => (kinds.length > 1 ? kindLabel(f.kind) + ": " : "") + errText(f.error));
+      if (sent) lines.unshift(i18n.report.sent);
+      showReportMsg(lines.join(" "), false);
     }
     reportBusy = false;
     renderReport();

@@ -172,7 +172,7 @@ function createQuickMatchManager(config) {
       .map((r) => ({
         id: r.id,
         players: r.players.map((p) => ({ displayName: p.meta.displayName, connected: p.connected })),
-        spectatorCount: r.spectators.size,
+        spectatorCount: spectatorCount(r),
       }));
     return { type: "lobbyState", queueSize: queue.length, playingRooms };
   }
@@ -199,7 +199,7 @@ function createQuickMatchManager(config) {
       .map((r) => ({
         roomId: r.id,
         players: r.players.map((p) => ({ displayName: p.meta.displayName, connected: p.connected })),
-        spectatorCount: r.spectators.size,
+        spectatorCount: spectatorCount(r),
       }));
   }
   liveMatchRegistry.registerSource(game, listLiveMatches);
@@ -243,13 +243,30 @@ function createQuickMatchManager(config) {
   // hidden information away from a spectator; engines
   // with nothing to hide fall back to serializeForSeat,
   // which for them is already seat-agnostic.
+  // A spectator is an account, not a socket: the same viewer re-opening the match (a reload, the
+  // hub switching back to this game, a second tab) has a new socket at once while the old one may
+  // take a while to close, and counting sockets grew the number by one per re-entry. Sockets with
+  // no account (none should reach here, but meta is not ours to trust) count one each. Where one
+  // viewer has several sockets, the icon of the one that joined last stands for them.
+  function distinctSpectators(room) {
+    const byViewer = new Map();
+    for (const [ws, m] of room.spectators) byViewer.set(m && m.userId ? "u:" + m.userId : ws, m);
+    return [...byViewer.values()];
+  }
+  function spectatorCount(room) {
+    return distinctSpectators(room).length;
+  }
+  function spectatorEmotesOf(room) {
+    return distinctSpectators(room).map((m) => m.emoteId || "default");
+  }
+
   function spectatorPayloadFor(room) {
     const serialize = engine.serializeForSpectator || ((s) => engine.serializeForSeat(s, 0));
     return {
       state: serialize(room.state),
       spectating: true,
       players: room.players.map((p) => ({ displayName: p.meta.displayName })),
-      spectatorCount: room.spectators.size,
+      spectatorCount: spectatorCount(room),
     };
   }
 
@@ -290,7 +307,7 @@ function createQuickMatchManager(config) {
   // Who is watching, as the pile of icons draws it. Each spectator also hears which icon is theirs.
   function broadcastSpectators(room) {
     if (!spectatorEmotesEnabled) return;
-    const emotes = [...room.spectators.values()].map((m) => m.emoteId || "default");
+    const emotes = spectatorEmotesOf(room);
     const payload = { type: "spectators", count: emotes.length, emotes };
     for (const p of room.players) sendToPlayer(p, payload);
     for (const [ws, m] of room.spectators) safeSend(ws, Object.assign({}, payload, { yourEmoteId: m.emoteId || "default" }));
@@ -340,7 +357,7 @@ function createQuickMatchManager(config) {
   function broadcastState(room) {
     const deadline = deadlinePayload(room);
     for (const p of room.players) {
-      sendToPlayer(p, { type: "state", state: engine.serializeForSeat(room.state, p.seat), deadline, spectatorCount: room.spectators.size });
+      sendToPlayer(p, { type: "state", state: engine.serializeForSeat(room.state, p.seat), deadline, spectatorCount: spectatorCount(room) });
     }
     broadcastSpectatorState(room, "state", deadline);
   }
@@ -407,7 +424,7 @@ function createQuickMatchManager(config) {
       room.lastTick = now;
       engine.step(room.state, dt);
       for (const p of room.players) {
-        sendToPlayer(p, { type: "tick", state: engine.serializeForSeat(room.state, p.seat), spectatorCount: room.spectators.size });
+        sendToPlayer(p, { type: "tick", state: engine.serializeForSeat(room.state, p.seat), spectatorCount: spectatorCount(room) });
       }
       broadcastSpectatorState(room, "tick");
       const result = engine.checkGameOver(room.state);
@@ -1105,12 +1122,12 @@ function createQuickMatchManager(config) {
       type: "state",
       state: engine.serializeForSeat(room.state, player.seat),
       deadline: deadlinePayload(room),
-      spectatorCount: room.spectators.size,
+      spectatorCount: spectatorCount(room),
     });
     if (room.playersInfo) safeSend(ws, { type: "playersInfo", players: room.playersInfo });
     safeSend(ws, presencePayload(room));
     if (spectatorEmotesEnabled) {
-      const emotes = [...room.spectators.values()].map((m) => m.emoteId || "default");
+      const emotes = spectatorEmotesOf(room);
       safeSend(ws, { type: "spectators", count: emotes.length, emotes });
     }
     sendChatHistory(ws, room);
