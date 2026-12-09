@@ -17,18 +17,6 @@
     <a href="/games" class="text-sm text-purple-400 hover:text-purple-300 shrink-0">&larr; <%= t('games.watch.backToGames') %></a>
   </div>
 
-  <%# The embedded game page (Durak) has its OWN spectator-cluster
-      instance too, but that one lives inside the iframe's own document, which
-      has no left margin to float into - only THIS outer hub page does. So the
-      panel actually shown to a hub visitor lives here, fed over postMessage
-      from whichever match is currently embedded (public/js/games/watch-hub.js's
-      "spectatorEmoteState" listener) rather than from a live websocket of its
-      own - the hub page has no direct room connection, only the iframe does.
-      The embedded page suppresses its own local instance while it detects
-      it's actually inside this hub's iframe (window.self !== window.top), so
-      the two are never both visible at once. %>
-  <%- include('partials/spectatorCluster', { withEmotePicker: true }) %>
-
   <div id="watch-root"
        data-name-durak-multiplayer="<%= t('games.durak.name') %>"
        data-name-battleship="<%= t('games.battleship.name') %>"
@@ -64,6 +52,41 @@
 
     <%# Switch-rooms panel. %>
     <aside class="rounded-xl border border-neutral-800 bg-neutral-900 p-4 self-start">
+      <%# Playing while watching: a chess search of the hub's own, on a socket of its own - the
+          frame's socket only watches and is replaced on every switch of match, so a search there
+          would end with each switch. When the opponent is found and both accept, the page goes
+          to /games/chess, whose socket takes the seat over (public/js/games/watch-play.js). %>
+      <div id="watch-play" class="mb-4 pb-4 border-b border-neutral-800"
+           data-ws-path="/ws/chess" data-game-href="/games/chess"
+           data-err-already-queued="<%= t('games.watch.playErrAlreadyQueued') %>"
+           data-err-rate-limited="<%= t('games.watch.playErrRateLimited') %>"
+           data-err-generic="<%= t('games.watch.playErrGeneric') %>"
+           data-banned-tpl="<%= t('games.chess.bannedOnlineTpl') %>"
+           data-banned-until-tpl="<%= t('games.chess.bannedUntilTpl') %>"
+           data-banned-forever="<%= t('games.chess.bannedForever') %>">
+        <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2"><%= t('games.watch.playTitle') %></p>
+        <div id="watch-play-idle">
+          <button type="button" id="watch-play-btn"
+                  class="w-full px-4 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-colors"><%= t('games.watch.playChess') %></button>
+          <p class="text-xs text-neutral-500 mt-2"><%= t('games.watch.playHint') %></p>
+        </div>
+        <div id="watch-play-queued" hidden>
+          <p class="text-sm text-neutral-200 mb-1"><%= t('games.watch.playSearching') %></p>
+          <p class="text-xs text-neutral-500"><%= t('games.quickMatch.playersSearching') %>: <span id="watch-play-count" class="tabular-nums text-neutral-200">1</span>
+            · <%= t('games.quickMatch.searchTime') %>: <span id="watch-play-time" class="tabular-nums text-neutral-200">0:00</span></p>
+          <button type="button" id="watch-play-cancel"
+                  class="mt-2 px-3 py-1.5 rounded-md text-sm text-neutral-300 hover:bg-neutral-800 transition-colors"><%= t('games.quickMatch.cancelSearch') %></button>
+        </div>
+        <p id="watch-play-msg" hidden class="text-xs text-amber-300 mt-2"></p>
+      </div>
+
+      <%# The viewers of the match on screen, fed over postMessage by the embedded page
+          (public/js/games/watch-hub.js's "spectatorEmoteState" listener) - the frame has no
+          socket of the hub's to share. Here in the panel rather than in the window's margin,
+          where it lay over the board; the embedded page keeps its own copy hidden while it is
+          inside this hub. %>
+      <%- include('partials/spectatorCluster', { withEmotePicker: true, inlineOnly: true }) %>
+
       <p class="text-xs uppercase tracking-wide text-neutral-500 mb-3"><%= t('games.watch.liveMatchesTitle') %></p>
 
       <label class="flex items-start gap-2 cursor-pointer mb-4">
@@ -79,7 +102,10 @@
   </div>
 </main>
 
+<%- include('partials/quickMatchReadyCheck') %>
 <script src="<%= asset('/js/games/spectatorCluster.js') %>" defer></script>
 <script src="<%= asset('/js/games/spectatorEmotePicker.js') %>" defer></script>
 <script src="<%= asset('/js/games/watch-hub.js') %>" defer></script>
+<script src="<%= asset('/js/games/quickMatchClient.js') %>" defer></script>
+<script src="<%= asset('/js/games/watch-play.js') %>" defer></script>
 <%- include('partials/foot') %>

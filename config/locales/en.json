@@ -593,7 +593,14 @@
       "autoSwitchLabel": "Switch automatically when a game ends",
       "matchEndedNotice": "This match ended. Pick another match from the list.",
       "matchVsTpl": "{{p1}} vs {{p2}}",
-      "spectatorCountTpl": "{{count}} watching"
+      "spectatorCountTpl": "{{count}} watching",
+      "playTitle": "Play yourself",
+      "playChess": "Play chess",
+      "playHint": "Search for an opponent while you watch — your game opens once one is found.",
+      "playSearching": "Looking for an opponent…",
+      "playErrAlreadyQueued": "You are already searching in another tab.",
+      "playErrRateLimited": "Too often. Try again in a minute.",
+      "playErrGeneric": "Could not start the search. Try again."
     },
     "battleship": {
       "name": "Battleship",

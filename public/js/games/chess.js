@@ -243,7 +243,9 @@
     }
     const inMenuNow = !panels.setup.hidden;
     const pile = $("spectator-cluster");
-    const pileShown = !!pile && wide && !inMenuNow && PILE_SHOWN.matches;
+    // Inside the /games/watch hub this page's own pile stays hidden (the hub draws it in its panel).
+    const inHub = !!embedRoom && window.parent !== window;
+    const pileShown = !!pile && wide && !inMenuNow && !inHub && PILE_SHOWN.matches;
     if (pileShown) {
       const needL = PILE_W + MARGIN_EDGE + MARGIN_GAP;
       const roomRight = Math.max(0, R - shift);
