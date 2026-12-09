@@ -328,10 +328,14 @@ async function buildChannelRecap(channelLogin, year) {
     .then((map) => new Set([...map.keys()].map((n) => String(n).toLowerCase())))
     .catch(() => new Set());
   const isEmote = (token) => registryEmote(token) || pictured.has(String(token).toLowerCase());
-  const [words, emotes, newWords, samplesRaw, customCommands] = await Promise.all([
-    topAndTotal(db, "ChatWordStats", channel, start, end, 200),
+  // The two ChatWordStats reads run one after the other, never side by side: each groups every
+  // distinct word of the year (the new-word one, of all history) inside mongod, and on a busy
+  // channel the two together pushed the server to its last tens of megabytes of free memory.
+  // Taken in turn the build is slower by one read's duration, which a daily job does not notice.
+  const words = await topAndTotal(db, "ChatWordStats", channel, start, end, 200);
+  const newWords = await newWordCandidates(db, channel, start, end, isEmote);
+  const [emotes, samplesRaw, customCommands] = await Promise.all([
     topAndTotal(db, "words", channel, start, end, 40),
-    newWordCandidates(db, channel, start, end, isEmote),
     db
       .collection("StreamViewerSamples")
       .find({ channelId, timestamp: { $gte: start, $lt: end } })
