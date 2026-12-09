@@ -5,7 +5,7 @@
 // (including the ModsList-driven "no data" rows) even where legacy rows still exist. Their
 // entries in "Recent moderator actions" are shown on purpose - automated bans are still part
 // of the channel's moderation history.
-const KNOWN_BOT_LOGINS = ["chatwizardbot", "moobot", "mistercopus_bot"];
+const KNOWN_BOT_LOGINS = ["chatwizardbot", "moobot", "mistercopus_bot", "nightbot"];
 
 const knownBotLogins = new Set(KNOWN_BOT_LOGINS);
 
