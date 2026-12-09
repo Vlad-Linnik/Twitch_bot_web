@@ -6,6 +6,7 @@
 const express = require("express");
 const channelsRepo = require("../db/channelsRepo");
 const botRequestsRepo = require("../db/botRequestsRepo");
+const ownerTokensRepo = require("../db/ownerTokensRepo");
 const { parseRequestForm, MESSAGE_MAX_LENGTH } = require("../lib/requestBotValidation");
 const { verifyToken } = require("../middleware/csrf");
 const { settingsWriteLimiter } = require("../middleware/rateLimiters");
@@ -22,9 +23,14 @@ router.get("/request-bot", requireLogin, async (req, res, next) => {
       botRequestsRepo.findLatestByUser(req.user.userId),
     ]);
 
+    // A pending request whose author never came back from Twitch's login (closed the tab on the
+    // consent page) has no token; the page offers that login again.
+    const needsModAccess = pending ? !(await ownerTokensRepo.has(req.user.userId)) : false;
+
     res.render("requestBot", {
       ownedChannel,
       pending,
+      needsModAccess,
       // Only surface a rejection when it's the user's latest word from the admins - once a
       // newer request is pending, the old rejection is history, not the current state.
       rejected: !pending && latest?.status === "rejected" ? latest : null,
@@ -58,7 +64,10 @@ router.post("/request-bot", settingsWriteLimiter, requireLogin, verifyToken, asy
       if (!botRequestsRepo.isDuplicatePendingError(err)) throw err;
     }
 
-    res.redirect("/request-bot?submitted=1");
+    // Straight through Twitch's login: a login while the request is pending is what saves the
+    // streamer's token (routes/authRoutes.js), and approval uses it to fill the channel's
+    // moderators at once. The session that submitted this holds no Twitch token of its own.
+    res.redirect(`/auth/login?returnTo=${encodeURIComponent("/request-bot?submitted=1")}`);
   } catch (err) {
     next(err);
   }

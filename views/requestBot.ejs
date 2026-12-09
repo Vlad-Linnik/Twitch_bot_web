@@ -29,6 +29,15 @@
       <p class="text-xs text-neutral-600 mt-2"><%= t('requestBot.pendingSince') %> <%= pending.createdAt.toLocaleDateString(locale) %></p>
     </div>
 
+    <% if (needsModAccess) { %>
+      <div class="rounded-md border border-purple-800/60 bg-purple-950/40 px-4 py-4 mb-6">
+        <p class="text-sm text-purple-200 font-medium mb-1"><%= t('requestBot.modAccessTitle') %></p>
+        <p class="text-sm text-purple-200/80 mb-3"><%= t('requestBot.modAccessBody') %></p>
+        <a href="/auth/login?returnTo=<%= encodeURIComponent('/request-bot') %>" data-transition="instant"
+           class="inline-block px-4 py-2 rounded-md bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium transition-colors"><%= t('requestBot.modAccessButton') %></a>
+      </div>
+    <% } %>
+
     <%# The mod-rights reminder stays visible while the request waits - granting mod rights
         is the one thing the user can do before approval. %>
     <div class="rounded-md border border-amber-800/60 bg-amber-950/40 px-4 py-4">

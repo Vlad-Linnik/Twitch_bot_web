@@ -8,6 +8,7 @@ const oauthClient = require("./oauthClient");
 const { getModerators } = require("./channelModerators");
 const ownerTokensRepo = require("../db/ownerTokensRepo");
 const modsRepo = require("../db/modsRepo");
+const channelsRepo = require("../db/channelsRepo");
 
 const SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // every 6 hours
 
@@ -37,8 +38,20 @@ async function syncOwner(owner) {
 async function runSync() {
   const owners = await ownerTokensRepo.listAll();
   for (const owner of owners) {
+    // A token saved for a pending bot request (routes/authRoutes.js) has no channel yet - writing
+    // a ModsList for it would invent moderators of a channel the site does not serve.
+    if (!(await channelsRepo.findByChannelId(owner.channelId))) continue;
     await syncOwner(owner);
   }
+}
+
+// One channel right now, for an approved bot request. Returns false when its owner never left
+// a token (they did not log in while the request was pending); the owner's next login syncs then.
+async function syncChannel(channelId) {
+  const owner = await ownerTokensRepo.findByChannelId(channelId);
+  if (!owner) return false;
+  await syncOwner(owner);
+  return true;
 }
 
 function startModeratorSyncLoop() {
@@ -48,4 +61,4 @@ function startModeratorSyncLoop() {
   }, SYNC_INTERVAL_MS);
 }
 
-module.exports = { startModeratorSyncLoop };
+module.exports = { startModeratorSyncLoop, syncChannel };

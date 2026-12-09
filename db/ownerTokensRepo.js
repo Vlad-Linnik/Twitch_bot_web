@@ -39,6 +39,20 @@ async function listAll() {
   }));
 }
 
+// One owner's token, decrypted - for the immediate sync when an admin approves a bot request
+// (routes/admin.js), so the new channel does not wait for the next scheduled sweep.
+async function findByChannelId(channelId) {
+  const col = await ensureInitialized();
+  const doc = await col.findOne({ channelId: String(channelId) });
+  if (!doc) return null;
+  return { channelId: doc.channelId, ownerId: doc.ownerId, refreshToken: decrypt(doc.refreshTokenEnc) };
+}
+
+async function has(channelId) {
+  const col = await ensureInitialized();
+  return (await col.countDocuments({ channelId: String(channelId) }, { limit: 1 })) > 0;
+}
+
 // Admin health tile: which channels have a stored owner token at all (an enabled channel
 // without one gets no scheduled moderator sync). IDs only - never decrypts anything.
 async function listChannelIds() {
@@ -54,4 +68,4 @@ async function remove(channelId) {
   await col.deleteOne({ channelId: String(channelId) });
 }
 
-module.exports = { saveRefreshToken, listAll, listChannelIds, remove };
+module.exports = { saveRefreshToken, findByChannelId, has, listAll, listChannelIds, remove };

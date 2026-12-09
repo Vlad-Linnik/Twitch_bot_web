@@ -4,6 +4,7 @@ const { getModerators: getModeratorsFromTwitch } = require("../twitch/channelMod
 const channelsRepo = require("../db/channelsRepo");
 const modsRepo = require("../db/modsRepo");
 const ownerTokensRepo = require("../db/ownerTokensRepo");
+const botRequestsRepo = require("../db/botRequestsRepo");
 const { verifyToken } = require("../middleware/csrf");
 const { sanitizeReturnTo } = require("../lib/returnTo");
 
@@ -17,9 +18,20 @@ const router = express.Router();
 // twitch/moderatorSyncScheduler.js can keep repeating this on a schedule without requiring
 // them to be logged in every time - saved before the Get Moderators call so a transient
 // Twitch failure here still leaves the scheduler able to pick it up later.
+//
+// A streamer who comes through /request-bot logs in BEFORE their channel exists - it is created
+// only when an admin approves the request. Their login is the only moment we hold their token,
+// so a user with a pending request gets it saved too (keyed by their own id, which becomes the
+// channelId on approval), and the approval syncs the moderators right away. Users with neither
+// a channel nor a pending request keep no token at all.
 async function syncChannelModerators(accessToken, refreshToken, user) {
   const ownedChannel = await channelsRepo.findByOwnerId(user.userId);
-  if (!ownedChannel) return;
+  if (!ownedChannel) {
+    if (await botRequestsRepo.findPendingByUser(user.userId)) {
+      await ownerTokensRepo.saveRefreshToken(user.userId, user.userId, refreshToken);
+    }
+    return;
+  }
 
   await ownerTokensRepo.saveRefreshToken(ownedChannel.channelId, user.userId, refreshToken);
 

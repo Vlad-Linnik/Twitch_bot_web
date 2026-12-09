@@ -12,6 +12,7 @@ const botRequestsRepo = require("../db/botRequestsRepo");
 const adminActionLogsRepo = require("../db/adminActionLogsRepo");
 const settingsChangeLogRepo = require("../db/settingsChangeLogRepo");
 const ownerTokensRepo = require("../db/ownerTokensRepo");
+const moderatorSync = require("../twitch/moderatorSyncScheduler");
 const adminHealthRepo = require("../db/adminHealthRepo");
 const botHeartbeatRepo = require("../db/botHeartbeatRepo");
 const siteVisitsRepo = require("../db/siteVisitsRepo");
@@ -155,6 +156,15 @@ router.post("/admin/requests/:id/approve", settingsWriteLimiter, requireAdmin, v
     await channelsRepo.upsertChannel({ channelLogin, channelId: request.userId, ownerId: request.userId });
     await adminActionLogsRepo.logAction({ admin: req.user, action: "request.approve", target: channelLogin });
 
+    // The streamer logged in before this channel existed, so their login could not fill
+    // ModsList; the token it left (routes/authRoutes.js) does it now. Non-fatal: without a
+    // token, or on a Twitch failure, the owner's next login or the scheduled sweep catches up.
+    try {
+      await moderatorSync.syncChannel(request.userId);
+    } catch (err) {
+      console.error("[admin] moderator sync after approval failed:", err.message);
+    }
+
     res.redirect("/admin?flash=approved");
   } catch (err) {
     next(err);
@@ -171,6 +181,12 @@ router.post("/admin/requests/:id/reject", settingsWriteLimiter, requireAdmin, ve
       rejectReason,
     });
     if (!request) return res.redirect("/admin");
+
+    // The token kept for this request has no use any more. Only when no channel of theirs
+    // exists: a disabled channel's owner may re-request, and their token is still that channel's.
+    if (!(await channelsRepo.findByChannelId(request.userId))) {
+      await ownerTokensRepo.remove(request.userId);
+    }
 
     await adminActionLogsRepo.logAction({
       admin: req.user,
