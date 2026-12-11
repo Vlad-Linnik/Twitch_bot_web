@@ -237,7 +237,21 @@
     volumeHeld = false;
     sendVolume();
   });
-  const volumeBox = el("div", { class: "dm-volume", title: t("volumeHint") }, el("span", { text: t("volume") }), volumeIcon, volumeInput, volumeValue);
+  // -/+ move the slider by one percent (five with Shift) for a finer setting than a drag gives.
+  // They go through the same throttle as a drag; for a moment after the last press the server's
+  // echo of an earlier value is ignored, or a fast series of presses would jump back.
+  let volumeNudgeUntil = 0;
+  function nudgeVolume(event, sign) {
+    const step = event.shiftKey ? 5 : 1;
+    const next = Math.max(0, Math.min(100, Number(volumeInput.value) + sign * step));
+    if (next === Number(volumeInput.value)) return;
+    volumeInput.value = String(next);
+    volumeNudgeUntil = Date.now() + 1000;
+    volumeInput.dispatchEvent(new Event("input"));
+  }
+  const volumeDown = el("button", { type: "button", class: "dm-btn dm-volume-step", text: "−", title: t("volumeDown"), "aria-label": t("volumeDown"), onclick: (event) => nudgeVolume(event, -1) });
+  const volumeUp = el("button", { type: "button", class: "dm-btn dm-volume-step", text: "+", title: t("volumeUp"), "aria-label": t("volumeUp"), onclick: (event) => nudgeVolume(event, 1) });
+  const volumeBox = el("div", { class: "dm-volume", title: t("volumeHint") }, el("span", { text: t("volume") }), volumeIcon, volumeDown, volumeInput, volumeUp, volumeValue);
 
   const addInput = el("input", { type: "text", placeholder: t("addPlaceholder"), autocomplete: "off", maxlength: "300" });
   const addForm = el("form", { class: "dm-add" }, addInput, el("button", { class: "dm-btn", type: "submit", text: t("add") }));
@@ -1069,7 +1083,9 @@
     readOnlyNote.hidden = canControl;
     addForm.hidden = !canControl;
     volumeInput.disabled = !canControl;
-    if (!volumeHeld && !volumeTimer && Number.isFinite(state.volume)) {
+    volumeDown.disabled = !canControl;
+    volumeUp.disabled = !canControl;
+    if (!volumeHeld && !volumeTimer && Date.now() >= volumeNudgeUntil && Number.isFinite(state.volume)) {
       volumeInput.value = String(state.volume);
       showVolume(state.volume);
     }

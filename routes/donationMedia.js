@@ -67,7 +67,7 @@ const PANEL_STRING_KEYS = [
   "queue", "queueEmpty", "moveTop", "dragHint", "remove", "add", "addPlaceholder",
   "history", "historyEmpty", "clearHistory", "requeue", "requeueHint", "playNext", "playNextHint",
   "anonymous", "manual", "addedBy", "replay",
-  "coverLabel", "coverNone", "coverHide", "coverBlur", "coverImage", "coverImagePick", "coverBuiltin", "coverOwn", "coverHint", "coverActive", "blurStrength", "volume", "volumeHint",
+  "coverLabel", "coverNone", "coverHide", "coverBlur", "coverImage", "coverImagePick", "coverBuiltin", "coverOwn", "coverHint", "coverActive", "blurStrength", "volume", "volumeHint", "volumeDown", "volumeUp",
   "playlist", "playlistAuto", "playlistAutoHint", "infinite", "infiniteHint", "musicNovelty", "musicNoveltyHint", "novelty.known", "novelty.even", "novelty.new",
   "musicMood", "musicMoodHint", "mood.calm", "mood.any", "mood.lively", "hideMusic", "hideMusicHint", "playlistEmpty", "playlistAdd", "playlistDuplicate",
   "playlistFull", "playlistStalled", "playlistBadge", "playlistNowPlaying", "like", "likeHint", "liked", "likedHint", "dislike", "dislikeHint", "disliked", "dislikedHint",

@@ -321,6 +321,7 @@
 .dm-volume input[type="range"]:disabled { opacity: 0.5; }
 .dm-volume-icon { width: 1.4em; text-align: center; }
 .dm-volume-value { min-width: 3.5em; color: var(--dm-text); font-variant-numeric: tabular-nums; }
+.dm-volume-step { min-width: 26px; padding: 2px 6px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 /* Button icons: the channel's theme or an Easter egg (lib/donationMediaIcons.js), else the emoji. */
 .dm-btn { display: inline-flex; align-items: center; gap: 6px; }

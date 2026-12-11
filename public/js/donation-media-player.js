@@ -28,6 +28,15 @@
   // the new clip has loaded, so the cover is held until the new one actually plays.
   let coverHeld = false;
   let volume = null; // null until the server says; YouTube's own default until then
+  // Whether the clip in `current` has been seen playing in this player, and how many times it has
+  // been loaded again after an end that came before it ever played. A clip cut short by the donor
+  // (endSeconds) gets ENDED twice from YouTube, and the second one arrives after the server has
+  // already sent the next clip: taken at its word, that finished the next clip as "played" within
+  // a tenth of a second, with nothing in the log, while a repeat of it played fine.
+  let startedThis = false;
+  let reloads = 0;
+  let loadOptions = null;
+  const MAX_RELOADS = 2;
   let ws = null;
   let reconnectAttempt = 0;
 
@@ -102,8 +111,9 @@
           }
         },
         onStateChange: (event) => {
-          if (event.data === YT.PlayerState.ENDED) finish(false);
+          if (event.data === YT.PlayerState.ENDED) ended();
           else if (event.data === YT.PlayerState.PLAYING) {
+            notePlaying();
             releaseCover();
             // A pause that arrived while the clip was still loading.
             if (wantPaused) {
@@ -129,8 +139,38 @@
     player.unMute();
   }
 
+  // PLAYING counts for the clip in `current` only when the player says it is that video;
+  // getVideoData() is empty for a moment around a load, and an empty answer is taken as this clip.
+  function notePlaying() {
+    if (!current) return;
+    const data = player.getVideoData ? player.getVideoData() : null;
+    if (!data || !data.video_id || data.video_id === current.videoId) startedThis = true;
+  }
+
+  function ended() {
+    if (!current) return;
+    // The previous clip's late second ENDED: the player still reports that video.
+    const data = player.getVideoData ? player.getVideoData() : null;
+    if (data && data.video_id && data.video_id !== current.videoId) return;
+    if (startedThis) {
+      finish(false);
+      return;
+    }
+    // Never seen playing: load it again, the way a repeat from the panel would. A clip that keeps
+    // ending without playing is reported as a failure, so it shows in the history as one.
+    if (reloads < MAX_RELOADS && loadOptions) {
+      reloads++;
+      player.loadVideoById(loadOptions);
+      return;
+    }
+    finish(true);
+  }
+
   function play(item) {
     current = item;
+    startedThis = false;
+    reloads = 0;
+    loadOptions = null;
     wantPaused = Boolean(item && item.paused);
     releaseMute();
     startCover();
@@ -146,6 +186,7 @@
       player.mute();
     }
     applyVolume();
+    loadOptions = options;
     player.loadVideoById(options);
   }
 
@@ -238,7 +279,10 @@
     // While the next clip loads, the player still reports the previous one.
     if (!data || data.video_id !== current.videoId) return;
     // getVideoData() is empty for a moment around a load, so the PLAYING event alone can miss.
-    if (player.getPlayerState() === YT.PlayerState.PLAYING) releaseCover();
+    if (player.getPlayerState() === YT.PlayerState.PLAYING) {
+      notePlaying();
+      releaseCover();
+    }
     send({
       type: "progress",
       id: current.id,

@@ -4756,6 +4756,8 @@
       "blurStrength": "Blur strength",
       "volume": "Volume",
       "volumeHint": "The OBS player's volume, for donations and liked tracks. Kept for every following clip.",
+      "volumeDown": "Quieter by 1% (Shift: 5%)",
+      "volumeUp": "Louder by 1% (Shift: 5%)",
       "musicNovelty": "What to play",
       "musicNoveltyHint": "For the radio and endless music: how much of the feed has never played on the channel. Takes effect at once; tracks asked for by hand stay.",
       "novelty": {
