@@ -107,7 +107,8 @@
     "marker": {
       "enabled": true,
       "cooldownMs": 10000,
-      "signature": "!marker"
+      "signature": "!marker",
+      "access": "mods"
     },
     "sr": {
       "enabled": false,
