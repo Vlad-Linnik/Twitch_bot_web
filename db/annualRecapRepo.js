@@ -10,7 +10,7 @@
 //                        `basedOn` equals the channel recap's builtAt; a rebuild invalidates all
 //   AnnualRecapOptOut    {_id: userId} - "leave me out of the public recap", for every channel
 //   AnnualRecapHiddenMoments  a loud moment a moderator removed, _id "<login>:<year>:<minute ISO>".
-//                        Kept apart from the recap so the daily rebuild cannot bring it back
+//                        Kept apart from the recap so a rebuild cannot bring it back
 //   AnnualRecapWordCounts  {channelLogin, year, at, word, n} - the channel's count of every word
 //                        form said at least twice that year, for the personal page's "your word"
 //                        comparison. Without it that comparison is a ChatWordStats read of every

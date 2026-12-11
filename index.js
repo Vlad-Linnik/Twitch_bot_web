@@ -13,7 +13,6 @@ const { startGuessChatterRefreshLoop } = require("./jobs/guessChatter");
 const { startImdbRatingsSync } = require("./jobs/imdbRatingsSync");
 const { startSteamGameInfoSync } = require("./jobs/steamGameInfoSync");
 const { startMusicRankTrain } = require("./jobs/musicRankTrain");
-const { startAnnualRecapLoop } = require("./jobs/annualRecap");
 
 async function main() {
   await connect();
@@ -33,7 +32,6 @@ async function main() {
   startGuessChatterRefreshLoop();
   startImdbRatingsSync();
   startSteamGameInfoSync();
-  startAnnualRecapLoop();
   startMusicRankTrain();
   // Donation media: reconnect every configured channel's platform listeners and reload its queue.
   donationMediaManager.start();

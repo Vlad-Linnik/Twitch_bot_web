@@ -43,7 +43,7 @@ const { SUPPORTED_LOCALES } = require("../config/i18n");
 const profileCacheRepo = require("../db/profileCacheRepo");
 const annualRecapJob = require("../jobs/annualRecap");
 const annualRecapRepo = require("../db/annualRecapRepo");
-const { currentYear } = require("../lib/annualRecap");
+const { recapBuildYear } = require("../lib/annualRecap");
 const { parsePermissionTarget } = require("../lib/moderatorSections");
 const { describeChange } = require("../lib/settingsChangeDescribe");
 const newsRepo = require("../db/newsRepo");
@@ -116,10 +116,10 @@ router.get("/admin", requireAdmin, async (req, res, next) => {
   }
 });
 
-// When each channel's current-year recap was last built, and which are building right now. Fail
-// soft: a missing caption must not take the admin page down.
+// When each channel's recap of the button's year was last built, and which are building right now.
+// Fail soft: a missing caption must not take the admin page down.
 async function recapStatus(channels) {
-  const year = currentYear();
+  const year = recapBuildYear();
   try {
     const built = await annualRecapRepo.builtAtForYear(year);
     const recapBuilding = {};
@@ -269,7 +269,7 @@ router.post("/admin/channels/:login/toggle-recap", settingsWriteLimiter, require
   }
 });
 
-// Builds (or rebuilds) a channel's recap for the current year in the background - a full pass
+// Builds (or rebuilds) a channel's recap of recapBuildYear() in the background - a full pass
 // over the year's messages takes tens of seconds, too long to hold the request open. The page
 // says when it was last built, so the admin can see the result land.
 router.post("/admin/channels/:login/recap-rebuild", settingsWriteLimiter, requireAdmin, verifyToken, async (req, res, next) => {
@@ -277,7 +277,7 @@ router.post("/admin/channels/:login/recap-rebuild", settingsWriteLimiter, requir
     const login = req.params.login.toLowerCase();
     const channel = await channelsRepo.findByLogin(login);
     if (!channel) return res.redirect("/admin?flash=recapUnknown");
-    const year = currentYear();
+    const year = recapBuildYear();
     const { started, promise } = annualRecapJob.startBuild(login, year);
     promise.catch((err) => console.error(`[annualRecap] ${login} ${year} failed:`, err.message));
     if (started) {

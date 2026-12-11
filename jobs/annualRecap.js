@@ -6,9 +6,9 @@
 // plus aggregations over the daily rows for what is already counted (words, emotes). It is the same
 // shape of work as jobs/higherLowerExamples.js, which reads ~2M messages in about twenty seconds.
 //
-// Runs from the admin panel's button, and once a day for every channel whose recap section is
-// switched on: the current year keeps growing until it ends, and a finished year gets one last
-// build after its final day.
+// Runs only from the admin panel's button, and only for a year that has reached its December
+// (lib/annualRecap.js's recapBuildYear): a build is a pass over the whole year's chat, heavy enough
+// on mongod's memory that it is not worth repeating daily for a page read at the end of the year.
 const { connect, connectWeb } = require("../db/connection");
 const channelsRepo = require("../db/channelsRepo");
 const recapRepo = require("../db/annualRecapRepo");
@@ -34,6 +34,8 @@ const NEW_WORD_FORM_MIN_USES = 5;
 // chat for a while without seeing it. With less history than this before the year starts, every
 // word would be new.
 const NEW_WORD_MIN_HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
+// Candidate spellings asked "said before the year?" per query - bounds the size of one $in.
+const NEW_WORD_LOOKUP_BATCH = 5000;
 // Fewer actions than this and a moderator's median reaction time is luck.
 const MOD_MIN_ACTIONS = 20;
 const TOP_LIST = 30; // stored with headroom: the page drops people who opted out
@@ -66,25 +68,46 @@ function median(values) {
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
 
-// Every word form the channel said at least twice this year, with its count. Twice and not the
-// five the "your word" rule asks of a person: that rule compares FORMS summed into one word, and a
-// person's form can be one use of a word they said five times in total. With the floor at two, a
-// form missing from this list was said exactly once in the channel - and the person asking said
-// it, so that once is theirs - which keeps the personal comparison exact
-// (db/annualRecapUserService.js). Runs on the {channel, date, count, word} index alone.
-async function channelWordCounts(db, channel, start, end) {
+// The year's ChatWordStats in ONE pass: every word form the channel said at least twice, with its
+// count and the first day it was said, plus the year's total of word uses. Everything the build
+// needs from the year's word rows comes out of this pass - the top words, the new-word candidates
+// and the counts for the personal page. Each pass groups every distinct word of the year inside
+// mongod, and on a busy channel one such pass is what lifts mongod's memory for hours afterwards,
+// so the build reads the year once rather than once per list.
+//
+// Twice and not the five the "your word" rule asks of a person: that rule compares FORMS summed
+// into one word, and a person's form can be one use of a word they said five times in total. With
+// the floor at two, a form missing from `counts` was said exactly once in the channel - and the
+// person asking said it, so that once is theirs - which keeps the personal comparison exact
+// (db/annualRecapUserService.js). The words said once are folded into a single `_id: null` row
+// by the second $group, so the total still counts them without shipping each one to the process.
+// Runs on the {channel, date, count, word} index alone.
+async function yearWordStats(db, channel, start, end) {
   const rows = await db
     .collection("ChatWordStats")
     .aggregate(
       [
         { $match: { channel, date: { $gte: start, $lt: end } } },
-        { $group: { _id: "$word", n: { $sum: "$count" } } },
-        { $match: { n: { $gte: 2 } } },
+        { $group: { _id: "$word", n: { $sum: "$count" }, first: { $min: "$date" } } },
+        {
+          $group: {
+            _id: { $cond: [{ $gte: ["$n", 2] }, "$_id", null] },
+            n: { $sum: "$n" },
+            first: { $min: "$first" },
+          },
+        },
       ],
       { allowDiskUse: true }
     )
     .toArray();
-  return rows.map((r) => ({ word: r._id, n: r.n }));
+  let total = 0;
+  const counts = [];
+  for (const r of rows) {
+    total += r.n;
+    if (r._id !== null) counts.push({ word: r._id, n: r.n, first: r.first });
+  }
+  counts.sort((a, b) => b.n - a.n);
+  return { counts, total };
 }
 
 async function topAndTotal(db, collection, channel, start, end, limit) {
@@ -112,7 +135,13 @@ async function topAndTotal(db, collection, channel, start, end, limit) {
 // «дип» was said all last year. So the candidates are new spellings, grouped, and then each group's
 // stem is looked up in the history before the year - an anchored prefix match on the {channel,
 // word, date} index, confirmed by stemming whatever it finds.
-async function newWordCandidates(db, channel, start, end, isEmote) {
+//
+// The candidate spellings come from the year's counts (yearWordStats), and "said before the year"
+// is asked only of them, on the {channel, word, date} index: sorted that way, a $group taking each
+// word's $first date is a DISTINCT_SCAN that touches about one key per word, however many days the
+// word was said on. Grouping the channel's whole history instead read every daily row it ever
+// wrote - millions of keys, every day, for an answer about the years that no longer change.
+async function newWordCandidates(db, channel, start, yearCounts, isEmote) {
   const earliest = await db
     .collection("ChatWordStats")
     .find({ channel, date: { $gt: LIFETIME_BUCKET } })
@@ -121,28 +150,25 @@ async function newWordCandidates(db, channel, start, end, isEmote) {
     .limit(1)
     .toArray();
   if (!earliest.length || start.getTime() - earliest[0].date.getTime() < NEW_WORD_MIN_HISTORY_MS) return [];
-  const forms = await db
-    .collection("ChatWordStats")
-    .aggregate(
-      [
-        { $match: { channel, date: { $gt: LIFETIME_BUCKET, $lt: end } } },
-        {
-          $group: {
-            _id: "$word",
-            first: { $min: "$date" },
-            n: { $sum: { $cond: [{ $gte: ["$date", start] }, "$count", 0] } },
-          },
-        },
-        { $match: { first: { $gte: start }, n: { $gte: NEW_WORD_FORM_MIN_USES } } },
-        { $sort: { n: -1 } },
-        { $limit: 2000 },
-      ],
-      { allowDiskUse: true }
-    )
-    .toArray();
-  const firstOf = new Map(forms.map((f) => [f._id, f.first]));
+  const pool = yearCounts.filter((c) => c.n >= NEW_WORD_FORM_MIN_USES);
+  const older = new Set();
+  for (let i = 0; i < pool.length; i += NEW_WORD_LOOKUP_BATCH) {
+    const batch = pool.slice(i, i + NEW_WORD_LOOKUP_BATCH).map((c) => c.word);
+    const seen = await db
+      .collection("ChatWordStats")
+      .aggregate([
+        { $match: { channel, word: { $in: batch }, date: { $gt: LIFETIME_BUCKET, $lt: start } } },
+        { $sort: { channel: 1, word: 1, date: 1 } },
+        { $group: { _id: "$word", first: { $first: "$date" } } },
+      ])
+      .toArray();
+    for (const s of seen) older.add(s._id);
+  }
+  // yearCounts is sorted by count, so this is the old "top 2000 new spellings by count".
+  const forms = pool.filter((c) => !older.has(c.word)).slice(0, 2000);
+  const firstOf = new Map(forms.map((f) => [f.word, f.first]));
   const groups = recap
-    .groupWordForms(forms.filter((f) => !isEmote(f._id)).map((f) => ({ word: f._id, n: f.n })))
+    .groupWordForms(forms.filter((f) => !isEmote(f.word)).map((f) => ({ word: f.word, n: f.n })))
     .filter((g) => g.n >= NEW_WORD_MIN_USES)
     .slice(0, 60);
 
@@ -180,7 +206,7 @@ async function newWordCandidates(db, channel, start, end, isEmote) {
 // something that does not change, so on error the previous build's list is kept.
 // The year's most watched clips of the channel - "clip of the year" decided by views, with no vote:
 // Helix answers a created_at window already sorted by view count, so the first page is the top.
-// The view counts are as of the build; the daily rebuild keeps them current through the year.
+// The view counts are as of the build.
 // Fail-soft like the moments: an outage keeps the previous build's list.
 const TOP_CLIPS = 5;
 
@@ -328,12 +354,12 @@ async function buildChannelRecap(channelLogin, year) {
     .then((map) => new Set([...map.keys()].map((n) => String(n).toLowerCase())))
     .catch(() => new Set());
   const isEmote = (token) => registryEmote(token) || pictured.has(String(token).toLowerCase());
-  // The two ChatWordStats reads run one after the other, never side by side: each groups every
-  // distinct word of the year (the new-word one, of all history) inside mongod, and on a busy
-  // channel the two together pushed the server to its last tens of megabytes of free memory.
-  // Taken in turn the build is slower by one read's duration, which a daily job does not notice.
-  const words = await topAndTotal(db, "ChatWordStats", channel, start, end, 200);
-  const newWords = await newWordCandidates(db, channel, start, end, isEmote);
+  // The year's word rows are read once (yearWordStats) and the new-word lookup runs after it, not
+  // beside it: a grouping of every distinct word of the year is the heaviest thing this build asks
+  // of mongod, and two at once on a busy channel left the server tens of megabytes of free memory.
+  const yearWords = await yearWordStats(db, channel, start, end);
+  const words = { top: yearWords.counts.slice(0, 200), total: yearWords.total };
+  const newWords = await newWordCandidates(db, channel, start, yearWords.counts, isEmote);
   const [emotes, samplesRaw, customCommands] = await Promise.all([
     topAndTotal(db, "words", channel, start, end, 40),
     db
@@ -505,7 +531,7 @@ async function buildChannelRecap(channelLogin, year) {
   // The channel's word counts for the personal page (db/annualRecapRepo.js's
   // AnnualRecapWordCounts). Written before the recap that names them, pruned after it is saved.
   const wordCountsAt = new Date();
-  await recapRepo.insertWordCounts(login, year, wordCountsAt, await channelWordCounts(db, channel, start, end));
+  await recapRepo.insertWordCounts(login, year, wordCountsAt, yearWords.counts.map(({ word, n }) => ({ word, n })));
 
   const data = {
     version: 1,
@@ -573,39 +599,11 @@ function isBuilding(channelLogin, year) {
   return running.has(`${String(channelLogin).toLowerCase()}:${year}`);
 }
 
-const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const REBUILD_AFTER_MS = 20 * 60 * 60 * 1000;
-
-function startAnnualRecapLoop() {
-  async function sweep() {
-    let channels = [];
-    try {
-      channels = (await channelsRepo.listAll()).filter((c) => c.recapEnabled);
-    } catch (err) {
-      console.error("[annualRecap] channel list failed:", err.message);
-      return;
-    }
-    const year = recap.currentYear();
-    for (const ch of channels) {
-      // The current year, daily; last year once more if its last build predates its end.
-      for (const y of [year - 1, year]) {
-        try {
-          const doc = await recapRepo.getChannelRecap(ch.channelLogin, y);
-          const { end } = recap.yearRange(y);
-          const due =
-            y === year
-              ? !doc || Date.now() - doc.builtAt.getTime() > REBUILD_AFTER_MS
-              : doc && doc.builtAt < end;
-          if (!due || isBuilding(ch.channelLogin, y)) continue;
-          await startBuild(ch.channelLogin, y).promise;
-        } catch (err) {
-          console.error(`[annualRecap] ${ch.channelLogin} ${y} failed:`, err.message);
-        }
-      }
-    }
-  }
-  setTimeout(sweep, 60 * 1000);
-  setInterval(sweep, SWEEP_INTERVAL_MS);
-}
-
-module.exports = { buildChannelRecap, startBuild, isBuilding, startAnnualRecapLoop, categoryNear };
+module.exports = {
+  buildChannelRecap,
+  startBuild,
+  isBuilding,
+  categoryNear,
+  yearWordStats,
+  newWordCandidates,
+};
