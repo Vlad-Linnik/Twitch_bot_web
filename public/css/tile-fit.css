@@ -220,6 +220,14 @@
 .tf-root .tf-board .tf-cell { transition: filter 0.2s, opacity 0.6s; }
 .tf-root .tf-cell.tf-ghost-ok { filter: brightness(1.45); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tf-accent) 85%, white); }
 .tf-root .tf-cell.tf-ghost-bad { filter: brightness(1.25); box-shadow: inset 0 0 0 2px rgba(248, 113, 113, 0.95); }
+/* The figure's rim and its hatched holes (tile-fit.js, drawOutline): above the cells, under the
+   pieces, so a placed piece covers the inner half of the rim and the outer half stays visible.
+   A wide dark stroke under a thin light one parts the rim from any scenery, light or dark. */
+.tf-outline { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.tf-outline .tf-rim-shade { fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 6; stroke-linecap: square; }
+.tf-outline .tf-rim { fill: none; stroke: color-mix(in srgb, var(--tf-accent) 45%, #fff); stroke-width: 2; stroke-linecap: square; }
+.tf-outline .tf-hole-bg { fill: rgba(0, 0, 0, 0.55); }
+.tf-outline .tf-hole-line { stroke: color-mix(in srgb, var(--tf-accent) 35%, rgba(255, 255, 255, 0.4)); stroke-width: 2; }
 /* The lit copies of the cells a held piece would land on (tile-fit.js, drawGhost). */
 .tf-ghost-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .tf-board .tf-cell.tf-win-wave { animation: tf-wave 0.9s ease-out both; }
@@ -359,8 +367,8 @@
 .tf-era-7 .tf-piece { filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.6)); }
 
 /* 8. Space age - moulded plastic, round and glossy, on a starfield. */
-.tf-era-8 .tf-cell { background-color: #0e1430; background-image: radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.3px), radial-gradient(circle at 75% 70%, rgba(255, 255, 255, 0.5) 0 0.6px, transparent 1px); box-shadow: inset 0 0 0 1px rgba(148, 163, 255, 0.18); }
-.tf-era-8 .tf-cell.tf-alt { background-color: #111938; }
+.tf-era-8 .tf-cell { background-color: #1a2350; background-image: radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.3px), radial-gradient(circle at 75% 70%, rgba(255, 255, 255, 0.5) 0 0.6px, transparent 1px); box-shadow: inset 0 0 0 1px rgba(148, 163, 255, 0.18); }
+.tf-era-8 .tf-cell.tf-alt { background-color: #1d2756; }
 .tf-era-8 .tf-pcell {
   --edge-hi: rgba(255, 255, 255, 0.9); --edge-lo: rgba(0, 0, 0, 0.3); --edge-w: 2px; --p-rad: 14px;
   background-image: radial-gradient(ellipse at 35% 25%, rgba(255, 255, 255, 0.65), transparent 45%), linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.15));

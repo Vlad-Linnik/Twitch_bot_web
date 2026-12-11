@@ -1444,6 +1444,7 @@
         cellEls[r][c] = cell;
       }
     }
+    drawOutline();
     drawMarks();
     // Where a held piece would land is drawn here, after the marks and before any piece: above
     // the cells and under the pieces, where the lit cells themselves used to be. Lighting a cell
@@ -1472,6 +1473,58 @@
   }
 
   // The figure's features (eyes, snout, door...) as one SVG in cell units over the board.
+  // The figure's rim and its holes. Several eras paint the board in nearly the scenery's own
+  // colour, so without a drawn edge a gap inside the figure reads as just more board. The rim
+  // follows every side of a cell that has no cell next to it (the holes' sides included); a hole
+  // is a gap the outside cannot reach, found by flooding the gaps from beyond the bounding box,
+  // and it gets a hatch so it reads as "nothing goes here" even before the rim is noticed.
+  function drawOutline() {
+    const R = L.rows, C = L.cols;
+    const on = (r, c) => r >= 0 && c >= 0 && r < R && c < C && !!L.mask[r][c];
+    // Flood the gaps from a one-cell ring around the board.
+    const outside = Array.from({ length: R + 2 }, () => new Array(C + 2).fill(false));
+    const stack = [[0, 0]];
+    outside[0][0] = true;
+    while (stack.length) {
+      const [r, c] = stack.pop();
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nc < 0 || nr > R + 1 || nc > C + 1 || outside[nr][nc]) continue;
+        if (on(nr - 1, nc - 1)) continue;
+        outside[nr][nc] = true;
+        stack.push([nr, nc]);
+      }
+    }
+    let holes = "";
+    let rim = "";
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        const x = c * cs, y = r * cs;
+        if (!on(r, c)) {
+          if (!outside[r + 1][c + 1]) holes += `M${x} ${y}h${cs}v${cs}h${-cs}z`;
+          continue;
+        }
+        if (!on(r - 1, c)) rim += `M${x} ${y}h${cs}`;
+        if (!on(r + 1, c)) rim += `M${x} ${y + cs}h${cs}`;
+        if (!on(r, c - 1)) rim += `M${x} ${y}v${cs}`;
+        if (!on(r, c + 1)) rim += `M${x + cs} ${y}v${cs}`;
+      }
+    }
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "tf-outline");
+    svg.setAttribute("width", C * cs);
+    svg.setAttribute("height", R * cs);
+    svg.setAttribute("aria-hidden", "true");
+    const step = Math.max(6, Math.round(cs / 6));
+    svg.innerHTML =
+      `<defs><pattern id="tf-hole-hatch" width="${step}" height="${step}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+      `<rect width="${step}" height="${step}" class="tf-hole-bg"/><line x1="0" y1="0" x2="0" y2="${step}" class="tf-hole-line"/></pattern></defs>` +
+      (holes ? `<path class="tf-hole" d="${holes}" fill="url(#tf-hole-hatch)"/>` : "") +
+      `<path class="tf-rim-shade" d="${rim}"/><path class="tf-rim" d="${rim}"/>`;
+    boardEl.appendChild(svg);
+  }
+
   function drawMarks() {
     marksEl = null;
     if (!L.marks || !L.marks.length) return;
