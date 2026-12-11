@@ -104,6 +104,11 @@
       "enabled": true,
       "signature": "!clip"
     },
+    "marker": {
+      "enabled": true,
+      "cooldownMs": 10000,
+      "signature": "!marker"
+    },
     "sr": {
       "enabled": false,
       "cooldownMs": 30000,
