@@ -1801,10 +1801,6 @@
       "emotesTitle": "Emotes",
       "emotesNone": "The emotes did not load just now — try opening the map again.",
       "dailyMovesNote": "Whoever solves it first ranks highest."
-    },
-    "auction": {
-      "name": "Auction",
-      "cardDescription": "A donation auction for your stream: lots, a timer, a wheel and \"luck\" — a case and pinball. Channel owner only."
     }
   },
   "statistics": {
@@ -1888,6 +1884,7 @@
     "news": "News",
     "movies": "Movies",
     "games": "Games",
+    "auction": "Auction",
     "preview": "preview",
     "recap": "Year recap"
   },
@@ -2690,13 +2687,15 @@
       "chatStats": "Chat statistics",
       "bot": "Bot",
       "management": "Management",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "auction": "Auction"
     },
     "donationMediaQueue": "Donation media: queue",
     "donationMediaSetup": "Donation media: setup",
     "weatherWidget": "Weather",
     "donationMediaButtons": "Donation media: buttons",
-    "donationMediaPlaceholders": "Donation media: placeholders"
+    "donationMediaPlaceholders": "Donation media: placeholders",
+    "auctionPlatforms": "Auction: donations"
   },
   "moderatorPermissions": {
     "title": "Moderator permissions",
@@ -5210,7 +5209,9 @@
       "cardSearching": "Searching…",
       "cardNothing": "Nothing found",
       "luckGain": "Gained by luck",
-      "leader": "Leader"
+      "leader": "Leader",
+      "removed": "Lot \"{{name}}\" deleted. Ctrl+Z to bring it back",
+      "noneFound": "Nothing found"
     },
     "kind": {
       "game": "Game",
@@ -5293,7 +5294,7 @@
       "all": "All",
       "top": "Top",
       "surprise": "Surprises",
-      "surpriseHint": "Chance that the wheel stops on a neighbour and jerks onto the winner - or overshoots and jumps back. The winner is picked before the spin, so the odds do not change.",
+      "surpriseHint": "Wheel only: the chance that a spin stops on a neighbour and jerks onto the winner - or overshoots and jumps back. The winner is picked before the spin; the odds do not change.",
       "emote": "Centre emote",
       "emoteSearch": "Find an emote",
       "emoteNone": "No emote",
@@ -5364,7 +5365,7 @@
       "donorChoice": "The donor picks the animation",
       "donorChoiceHint": "With a word after the keyword: \"удача пинбол\".",
       "spice": "Spice, %",
-      "spiceHint": "Chance the case stops on a wrong multiplier and slips onto the real one a moment later. Looks only - the outcome is the same.",
+      "spiceHint": "Only for the \"Case\" luck animation: the strip stops on a wrong multiplier and slips onto the rolled one a moment later. Looks only - the roll's outcome is the same.",
       "timer": "Timer",
       "startMin": "Start time, min",
       "maxMin": "Ceiling, min",
@@ -5387,6 +5388,53 @@
         "donatelloUnreachable": "Donatello did not answer - try again.",
         "dpHost": "The link must lead to widget.donatepay.eu.",
         "dpToken": "That does not look like a DonatePay Alert Box link."
+      },
+      "wheelSurprise": "Wheel surprises, %",
+      "tabMain": "General",
+      "spiceCase": "Case spice, %",
+      "rte": {
+        "size": "Text size",
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "color": "Text colour",
+        "left": "Align left",
+        "center": "Centre",
+        "right": "Align right",
+        "justify": "Justify",
+        "clear": "Clear formatting",
+        "preview": "As on the page",
+        "hint": "Select text and press a button - like in Word. Enter starts a new paragraph."
+      }
+    },
+    "undo": {
+      "button": "Undo",
+      "done": "Undone",
+      "nothing": "Nothing to undo"
+    },
+    "learn": {
+      "title": "How did you know this donation belongs to \"{{name}}\"?",
+      "hint": "Click a word (or several) of the donation or type your own - the next donation with it will be highlighted and go into this lot.",
+      "placeholder": "A word or phrase",
+      "save": "Remember",
+      "later": "Not now",
+      "never": "Don't ask again",
+      "note": "Remembered until the auction ends.",
+      "neverDone": "I won't ask again"
+    },
+    "autoAdd": {
+      "label": "New donations",
+      "off": {
+        "title": "Don't add",
+        "hint": "A donation waits; you attach the lot by hand."
+      },
+      "add": {
+        "title": "Add",
+        "hint": "An exact match or a tag (#) goes into the lot, anything else opens a new one."
+      },
+      "ask": {
+        "title": "Ask",
+        "hint": "Nothing is added by itself: the likely lot is offered by the \"Into …\" button on the donation's card."
       }
     }
   }

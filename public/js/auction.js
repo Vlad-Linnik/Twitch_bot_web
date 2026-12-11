@@ -78,7 +78,7 @@
       }
       if (msg.type === "state") {
         S = msg.state;
-        view = { status: msg.status || {}, receiving: msg.receiving, platforms: msg.platforms || [] };
+        view = { status: msg.status || {}, receiving: msg.receiving, platforms: msg.platforms || [], autoAdd: msg.autoAdd };
         clockOffset = msg.serverNow - Date.now();
         render();
       } else if (msg.type === "reply") {
@@ -87,7 +87,7 @@
           waiting.delete(msg.req);
           w(msg);
         }
-        if (!msg.ok && msg.error && !["stale", "duplicate"].includes(msg.error)) toast(fmt(L.donations.error, { error: msg.error }));
+        if (!msg.ok && msg.error && !["stale", "duplicate", "nothingToUndo"].includes(msg.error)) toast(fmt(L.donations.error, { error: msg.error }));
       } else if (msg.type === "rolled") {
         showLuck(msg);
       }
@@ -112,16 +112,59 @@
   }
 
   let toastTimer = 0;
-  function toast(text) {
+  // A short note at the bottom; `action` = { label, run } adds a button (e.g. "Undo"), `kind` "info"
+  // draws it calm rather than as an error.
+  function toast(text, { action = null, kind = "error", ms = 3500 } = {}) {
     let t = $(".auction-toast");
     if (!t) {
       t = el("div", "auction-toast");
       root.appendChild(t);
     }
-    t.textContent = text;
+    t.className = `auction-toast${kind === "info" ? " is-info" : ""}`;
+    t.replaceChildren(el("span", null, text));
+    if (action) {
+      const b = el("button", "auction-toast-btn", action.label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        t.hidden = true;
+        action.run();
+      });
+      t.appendChild(b);
+    }
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.hidden = true), 3500);
+    toastTimer = setTimeout(() => (t.hidden = true), ms);
+  }
+
+  // Marks every case-insensitive occurrence of `needles` ([{ text, color? }]) in `text`, building
+  // the result from text nodes and <mark>s only. Longer needles win where two overlap.
+  function marked(text, needles, cls = "auction-mark") {
+    const frag = document.createDocumentFragment();
+    const lower = String(text).toLowerCase().replace(/ё/g, "е");
+    const hits = [];
+    for (const n of needles) {
+      const needle = String(n.text || "").toLowerCase().replace(/ё/g, "е").trim();
+      if (needle.length < 2) continue;
+      let from = 0;
+      for (;;) {
+        const i = lower.indexOf(needle, from);
+        if (i < 0) break;
+        hits.push({ start: i, end: i + needle.length, color: n.color });
+        from = i + needle.length;
+      }
+    }
+    hits.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
+    let pos = 0;
+    for (const h of hits) {
+      if (h.start < pos) continue;
+      if (h.start > pos) frag.appendChild(document.createTextNode(text.slice(pos, h.start)));
+      const m = el("mark", cls, text.slice(h.start, h.end));
+      if (h.color) m.style.setProperty("--mark", h.color);
+      frag.appendChild(m);
+      pos = h.end;
+    }
+    if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
+    return frag;
   }
 
   // --- rendering -----------------------------------------------------------------------------------
@@ -142,7 +185,9 @@
 
   function render() {
     if (!S) return;
-    $("[data-rules]").textContent = DATA.rules || L.rulesEmpty;
+    const rulesEl = $("[data-rules]");
+    if (window.AuctionRules && !window.AuctionRules.isEmpty(DATA.rules)) window.AuctionRules.render(DATA.rules, rulesEl);
+    else rulesEl.textContent = L.rulesEmpty;
     const total = S.lots.reduce((s, l) => s + l.amount, 0);
     $("[data-lot-count]").textContent = fmt(L.lotsCount, { n: S.lots.length });
     $("[data-total]").textContent = fmt(L.total, { sum: money(total) });
@@ -150,6 +195,7 @@
     renderLots(total);
     renderDonations();
     renderReceiving();
+    renderAutoAdd();
     renderTimer();
     if (currentTab === "wheel") renderWheel();
   }
@@ -181,10 +227,11 @@
     $("[data-lots-empty]").hidden = list.length > 0;
     lotsEl.replaceChildren();
     list.forEach((lot, i) => {
-      if (q && !lot.name.toLowerCase().includes(q) && `#${lot.id}` !== q) return;
       const share = total > 0 ? lot.amount / total : 0;
       const li = el("li", "auction-lot");
       li.dataset.id = lot.id;
+      li.dataset.name = lot.name;
+      dropTarget(li, (donationId) => placeInto(donationId, lot.id));
       if (S.leaderId === lot.id) li.classList.add("is-leader");
       const fill = el("div", "auction-lot-fill");
       fill.style.width = `${share * 100}%`;
@@ -215,6 +262,7 @@
         }
       }
       const name = el("span", "auction-lot-title", lot.name);
+      name.dataset.title = "";
       name.title = L.lots.rename;
       name.addEventListener("dblclick", () => renameLot(lot));
       nameBox.appendChild(name);
@@ -256,13 +304,127 @@
       const del = el("button", "auction-icon-btn auction-lot-remove", "✕");
       del.type = "button";
       del.title = L.lots.remove;
-      del.addEventListener("click", () => {
-        if (confirm(fmt(L.lots.removeConfirm, { name: lot.name }))) send("lot.remove", { id: lot.id });
+      del.addEventListener("click", async () => {
+        const r = await send("lot.remove", { id: lot.id });
+        if (r.ok) toast(fmt(L.lots.removed, { name: lot.name }), { kind: "info", ms: 7000, action: { label: L.undo.button, run: undo } });
       });
       li.appendChild(del);
       li.appendChild(el("span", "auction-lot-share", `${(share * 100).toFixed(1)}%`));
       lotsEl.appendChild(li);
     });
+    applySearch(false);
+  }
+
+  // The lot search: rows that do not match fold away, the letters that matched are marked, and a
+  // row that comes into the result flashes. It works on the rows already drawn, so the folding
+  // animates instead of the list being rebuilt.
+  let lastQuery = "";
+  function applySearch(animate = true) {
+    const q = (lotSearch.value || "").trim().toLowerCase().replace(/ё/g, "е");
+    const words = q.split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const li of lotsEl.children) {
+      const name = li.dataset.name || "";
+      const low = name.toLowerCase().replace(/ё/g, "е");
+      const byId = /^#\d+$/.test(q) && `#${li.dataset.id}` === q;
+      const hit = !q || byId || words.every((w) => low.includes(w));
+      const wasHidden = li.classList.contains("is-filtered");
+      li.classList.toggle("is-filtered", !hit);
+      if (hit) shown++;
+      const title = li.querySelector("[data-title]");
+      if (title) title.replaceChildren(q && hit && !byId ? marked(name, words.map((w) => ({ text: w })), "auction-mark is-search") : document.createTextNode(name));
+      if (animate && hit && q && (wasHidden || q !== lastQuery)) {
+        li.classList.remove("is-found");
+        void li.offsetWidth;
+        li.classList.add("is-found");
+      }
+    }
+    lastQuery = q;
+    $("[data-lots-empty]").hidden = Boolean(S && S.lots.length);
+    $("[data-lots-none]").hidden = !(S && S.lots.length && q && !shown);
+  }
+
+  // --- drag and drop: a waiting donation onto a lot, or onto the list's free space for a new lot --
+  const DRAG_TYPE = "text/x-auction-donation";
+  let draggingId = null;
+  function dropTarget(elm, onDrop) {
+    elm.addEventListener("dragover", (e) => {
+      if (draggingId === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      elm.classList.add("is-drop");
+    });
+    elm.addEventListener("dragleave", () => elm.classList.remove("is-drop"));
+    elm.addEventListener("drop", (e) => {
+      if (draggingId === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      elm.classList.remove("is-drop");
+      onDrop(draggingId);
+    });
+  }
+
+  // Puts a waiting donation into a lot the streamer chose. If the guess had not named that lot, the
+  // page asks which word gave it away - the next donation with that word is then guessed right.
+  async function placeInto(donationId, lotId) {
+    const d = S.pending.find((x) => x.id === donationId);
+    const r = await send("donation.assign", { id: donationId, lotId });
+    if (!r.ok || !d || d.suggest === lotId) return;
+    if (prefs().noLearnAsk) return;
+    const lot = S.lots.find((l) => l.id === lotId);
+    if (lot) askWhy(d, lot);
+  }
+
+  async function askWhy(d, lot) {
+    const text = (d.rest !== undefined ? d.rest : d.message) || "";
+    const words = [...new Set(text.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2))].slice(0, 40);
+    if (!words.length) return;
+    const picked = [];
+    let input;
+    let never = false;
+    const result = await openDialog({
+      title: fmt(L.learn.title, { name: lot.name }),
+      ok: L.learn.save,
+      note: L.learn.note,
+      build: (body) => {
+        body.appendChild(el("p", "text-sm text-neutral-400", L.learn.hint));
+        const chips = el("div", "flex flex-wrap gap-1.5");
+        for (const w of words) {
+          const b = el("button", "auction-word", w);
+          b.type = "button";
+          b.addEventListener("click", () => {
+            const i = picked.indexOf(w);
+            if (i >= 0) picked.splice(i, 1);
+            else picked.push(w);
+            b.classList.toggle("is-on", i < 0);
+            input.value = picked.join(" ");
+          });
+          chips.appendChild(b);
+        }
+        input = el("input", "auction-input w-full");
+        input.placeholder = L.learn.placeholder;
+        const row = el("div", "flex justify-between gap-2 pt-1");
+        const later = el("button", "auction-btn auction-btn-ghost", L.learn.later);
+        later.type = "button";
+        later.addEventListener("click", () => dialog.close("cancel"));
+        const stop = el("button", "auction-btn auction-btn-ghost", L.learn.never);
+        stop.type = "button";
+        stop.addEventListener("click", () => {
+          never = true;
+          dialog.close("cancel");
+        });
+        row.append(later, stop);
+        body.append(chips, input, row);
+      },
+    });
+    if (never) {
+      savePrefs({ noLearnAsk: true });
+      toast(L.learn.neverDone, { kind: "info" });
+      return;
+    }
+    const term = (input && input.value.trim()) || "";
+    if (result === "ok" && term) send("lot.alias", { lotId: lot.id, term });
   }
 
   function renameLot(lot) {
@@ -368,7 +530,7 @@
           dialog.close("ok");
         }),
     });
-    if (picked) send("donation.assign", { id: d.id, lotId: picked.id });
+    if (picked) placeInto(d.id, picked.id);
   }
 
   async function splitDonation(d) {
@@ -465,13 +627,49 @@
     return d.roll ? d.roll.after : d.value;
   }
 
+  // What to mark in a waiting donation's text: every lot's name and every taught word, each in its
+  // lot's colour - the likely lots, visible before anything is pressed.
+  function lotNeedles() {
+    const out = S.lots.map((l) => ({ text: l.name, color: lotColor(l.id) }));
+    for (const a of S.aliases || []) out.push({ text: a.term, color: lotColor(a.lotId) });
+    return out;
+  }
+
   function donationCard(d, pending) {
     const card = el("article", "auction-donation");
+    if (pending && d.value !== null) {
+      card.draggable = true;
+      card.addEventListener("dragstart", (e) => {
+        draggingId = d.id;
+        e.dataTransfer.setData(DRAG_TYPE, String(d.id));
+        e.dataTransfer.effectAllowed = "move";
+        card.classList.add("is-dragging");
+        lotsEl.classList.add("is-drag-on");
+      });
+      card.addEventListener("dragend", () => {
+        draggingId = null;
+        card.classList.remove("is-dragging");
+        lotsEl.classList.remove("is-drag-on");
+        $$(".is-drop").forEach((x) => x.classList.remove("is-drop"));
+      });
+    }
+    if (pending && d.suggest) {
+      const hint = (on) => {
+        const row = lotsEl.querySelector(`[data-id="${d.suggest}"]`);
+        if (row) row.classList.toggle("is-hinted", on);
+      };
+      card.addEventListener("mouseenter", () => hint(true));
+      card.addEventListener("mouseleave", () => hint(false));
+    }
     if (d.lucky) card.classList.add("is-lucky");
     if (d.status === "burned") card.classList.add("is-burned");
     const head = el("div", "flex items-center gap-2");
-    head.appendChild(el("b", "truncate text-neutral-100", d.donor || (d.manual ? L.donations.manual : "—")));
-    if (d.lucky) head.appendChild(el("span", "auction-chip auction-chip-luck", d.roll ? `🎲 ×${d.roll.m}` : "🎲"));
+    const donor = el("b", "truncate text-neutral-100");
+    const donorName = d.donor || (d.manual ? L.donations.manual : "—");
+    if (!pending && doneQuery) donor.appendChild(marked(donorName, [{ text: doneQuery }], "auction-mark is-search"));
+    else donor.textContent = donorName;
+    head.appendChild(donor);
+    if (d.lucky || d.roll) head.appendChild(el("span", "auction-chip auction-chip-luck", d.roll ? `🎲 ×${d.roll.m}` : "🎲"));
     if (d.test) head.appendChild(el("span", "auction-chip", L.donations.test));
     if (d.platform !== "manual") head.appendChild(el("span", "auction-chip auction-chip-platform", d.platform));
     const sum = el("span", "ml-auto whitespace-nowrap font-semibold text-emerald-400");
@@ -490,7 +688,13 @@
     if (d.original && d.original.currency && d.original.currency !== DATA.currency) {
       card.appendChild(el("div", "text-[11px] text-neutral-500", money(d.original.value, d.original.currency)));
     }
-    if (d.message) card.appendChild(el("p", "auction-donation-text", d.message));
+    if (d.message) {
+      const p = el("p", "auction-donation-text");
+      if (pending) p.appendChild(marked(d.message, lotNeedles()));
+      else if (doneQuery) p.appendChild(marked(d.message, [{ text: doneQuery }], "auction-mark is-search"));
+      else p.textContent = d.message;
+      card.appendChild(p);
+    }
 
     if (pending) {
       if (d.value === null) {
@@ -507,8 +711,10 @@
         return card;
       }
       const actions = el("div", "auction-donation-actions");
-      if (d.lucky && !d.roll) {
-        const roll = el("button", "auction-btn auction-btn-luck col-span-3", `🎲 ${L.donations.roll}`);
+      // The roll is offered on every waiting donation: prominently where the donor asked for luck,
+      // quietly elsewhere.
+      if (!d.roll && DATA.luckEnabled) {
+        const roll = el("button", `auction-btn ${d.lucky ? "auction-btn-luck" : "auction-btn-ghost auction-btn-quiet"} col-span-3`, `🎲 ${L.donations.roll}`);
         roll.type = "button";
         roll.addEventListener("click", async () => {
           roll.disabled = true;
@@ -588,6 +794,34 @@
     }
   }
 
+  const AUTO_MODES = ["off", "add", "ask"];
+  function renderAutoAdd() {
+    const mode = AUTO_MODES.includes(view.autoAdd) ? view.autoAdd : "off";
+    $("[data-auto-add-label]").textContent = L.autoAdd[mode].title;
+    const menu = $("[data-auto-add-menu]");
+    menu.replaceChildren();
+    for (const m of AUTO_MODES) {
+      const b = el("button", `auction-menu-item${m === mode ? " is-on" : ""}`);
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(m === mode));
+      b.append(el("b", null, `${m === mode ? "✓ " : ""}${L.autoAdd[m].title}`), el("span", null, L.autoAdd[m].hint));
+      b.addEventListener("click", () => {
+        menu.hidden = true;
+        if (m !== mode) send("autoAdd", { mode: m });
+      });
+      menu.appendChild(b);
+    }
+  }
+  $("[data-auto-add]").addEventListener("click", (e) => {
+    const menu = $("[data-auto-add-menu]");
+    menu.hidden = !menu.hidden;
+    e.stopPropagation();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-auto-add-menu]")) $("[data-auto-add-menu]").hidden = true;
+  });
+
   function renderReceiving() {
     const b = $("[data-receiving]");
     b.textContent = view.receiving ? `⏸ ${L.donations.receiveOff}` : `▶ ${L.donations.receiveOn}`;
@@ -642,20 +876,16 @@
   const autoInput = $("[data-wheel-auto]");
   autoInput.checked = prefs().autoSpin !== false;
   autoInput.addEventListener("change", () => savePrefs({ autoSpin: autoInput.checked }));
-  // Surprises: the chance (%) that a spin ends with a jerk over a sector edge (public/js/auction-wheel.js).
-  // The winner is picked before the spin either way, so this changes the show, not the odds.
-  const surpriseInput = $("[data-wheel-surprise]");
-  surpriseInput.value = String(prefs().surprise ?? 30);
-  const surpriseValue = () => ($("[data-wheel-surprise-value]").textContent = `${surpriseInput.value}%`);
-  surpriseValue();
-  surpriseInput.addEventListener("input", () => {
-    surpriseValue();
-    savePrefs({ surprise: Number(surpriseInput.value) });
-  });
-  const surprise = () => uniform() * 100 < Number(surpriseInput.value);
+  // Surprises: the chance (%, the auction's settings) that a spin ends with a jerk over a sector edge
+  // (public/js/auction-wheel.js). The winner is picked before the spin, so this is the show, not the odds.
+  const surpriseChance = DATA.wheel && Number.isFinite(DATA.wheel.surprise) ? DATA.wheel.surprise : 30;
+  const surprise = () => uniform() * 100 < surpriseChance;
 
-  // The emote in the wheel's centre (turning with it), picked from the channel's sets.
-  let emote = prefs().emote && typeof prefs().emote.url === "string" ? prefs().emote : null;
+  // The emote in the wheel's centre (turning with it), picked from the channel's sets. Until the
+  // streamer picks one (or picks none - stored as null), it is one of the channel's most used
+  // emotes, chosen by the server for this page load.
+  const savedEmote = prefs().emote;
+  let emote = savedEmote && typeof savedEmote.url === "string" ? savedEmote : savedEmote === null ? null : DATA.defaultEmote || null;
   let emoteList = null;
   const emotePanel = $("[data-emote-panel]");
   const emoteGrid = $("[data-emote-grid]");
@@ -724,6 +954,20 @@
     }
   });
   showEmote();
+  // A server that has just started has not loaded the emote sets yet, and the page came without a
+  // popular emote: ask once more a little later.
+  if (!emote && savedEmote === undefined && !DATA.defaultEmote) {
+    setTimeout(async () => {
+      try {
+        const body = await fetch(`/${encodeURIComponent(DATA.channel)}/auction/emotes.json`, { headers: { accept: "application/json" } }).then((r) => r.json());
+        if (body.ok) emoteList = body.emotes;
+        if (body.popular && !emote && prefs().emote === undefined) {
+          emote = body.popular;
+          showEmote();
+        }
+      } catch (_) {}
+    }, 3000);
+  }
 
   const durationInput = $("[data-wheel-duration]");
   durationInput.value = prefs().wheelDuration || (DATA.wheel && DATA.wheel.durationSec) || 20;
@@ -958,7 +1202,23 @@
     doneQuery = e.target.value.trim();
     renderDonations();
   });
-  lotSearch.addEventListener("input", () => render());
+  lotSearch.addEventListener("input", () => applySearch(true));
+  // The free space of the list takes a dropped donation as a new lot.
+  dropTarget(lotsEl, (donationId) => send("donation.newLot", { id: donationId }));
+
+  async function undo() {
+    const r = await send("undo");
+    if (r.ok) toast(L.undo.done, { kind: "info" });
+    else if (r.error === "nothingToUndo") toast(L.undo.nothing, { kind: "info" });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.code !== "KeyZ") return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (dialog.open) return;
+    e.preventDefault();
+    undo();
+  });
 
   const addForm = $("[data-add-lot]");
   addForm.addEventListener("submit", async (e) => {

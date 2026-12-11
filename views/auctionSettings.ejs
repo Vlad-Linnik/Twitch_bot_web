@@ -1,9 +1,10 @@
 <%- include('partials/head', { title: channel.channelLogin + ' · ' + t('auction.settings.title') }) %>
 <%- include('partials/nav') %>
 <%#
-  The auction's settings (routes/auction.js): the alert-widget links of the three platforms, each
-  its own small form, and one form for everything else. The luck odds' RTL preview is computed in
-  the page by the same lib/auctionLuck.js the server rolls with (/js/shared/auction-luck.js).
+  The auction's settings (routes/auction.js; the platforms have their own page). The luck odds' RTL
+  preview is computed in the page by the same lib/auctionLuck.js the server rolls with
+  (/js/shared/auction-luck.js); the rules editor writes lib/auctionRules.js's document into a hidden
+  field, never HTML.
 %>
 <%
   const inputClass = 'w-full bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-amber-500';
@@ -11,73 +12,18 @@
   const labelClass = 'block text-xs uppercase tracking-wide text-neutral-500 mb-1';
   const hintClass = 'text-xs text-neutral-500 mt-1';
   const buttonClass = 'px-4 py-2 rounded-md bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-semibold';
-  const dangerButtonClass = 'px-3 py-2 rounded-md border border-red-900 hover:border-red-700 text-red-400 text-sm';
   const sectionClass = 'rounded-lg border border-neutral-800 bg-neutral-900 p-6 scroll-mt-24';
   const luck = settings.luck;
   const timer = settings.timer;
-  const cards = [
-    { key: 'donationAlerts', name: 'DonationAlerts', action: 'saveDonationAlerts', label: 'auction.settings.daLabel', placeholder: 'https://www.donationalerts.com/widget/alerts?group_id=1&token=…' },
-    { key: 'donatello', name: 'Donatello', action: 'saveDonatello', label: 'auction.settings.dnLabel', placeholder: 'https://donatello.to/widget/…/token/…' },
-    { key: 'donatePay', name: 'DonatePay', action: 'saveDonatePay', label: 'auction.settings.dpLabel', placeholder: 'https://widget.donatepay.eu/alert-box/widget/…' },
-  ];
 %>
 <main class="pt-14 max-w-4xl mx-auto px-6 py-12">
-  <a href="/<%= channel.channelLogin %>/auction" class="inline-block mb-4 text-sm text-amber-400/80 hover:text-amber-300"><%= t('auction.settings.back') %></a>
-  <h1 class="text-2xl font-bold text-neutral-100 mb-6"><%= t('auction.settings.title') %></h1>
+  <%- include('partials/auctionSettingsTabs') %>
 
   <% if (saved) { %>
     <p class="mb-6 rounded-md border border-green-800 bg-green-900/30 text-green-300 text-sm px-4 py-3">
-      <%= saved === 'connected' ? t('auction.settings.connected') : saved === 'cleared' ? t('auction.settings.cleared') : t('auction.settings.saved') %>
+      <%= t('auction.settings.saved') %>
     </p>
   <% } %>
-
-  <%# Platforms %>
-  <section id="platforms" class="<%= sectionClass %> mb-8">
-    <h2 class="text-lg font-semibold text-neutral-100 mb-1"><%= t('auction.settings.platforms') %></h2>
-    <p class="text-sm text-neutral-400 mb-2"><%= t('auction.settings.platformsHint') %></p>
-    <p class="text-xs text-neutral-500 mb-5"><%= t('auction.settings.receivingNote') %></p>
-    <div class="space-y-6">
-      <% cards.forEach(function (card) {
-           const stored = platforms[card.key];
-           const live = status[card.name];
-           const hasError = error && errorPlatform === card.key; %>
-        <div id="<%= card.key %>" class="rounded-md border border-neutral-800 bg-neutral-950/50 p-4 scroll-mt-24">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h3 class="text-sm font-semibold text-neutral-100"><%= card.name %></h3>
-            <% if (!stored) { %>
-              <span class="text-xs rounded-full border border-neutral-700 text-neutral-500 px-2.5 py-0.5"><%= t('auction.status.off') %></span>
-            <% } else if (live && live.connected) { %>
-              <span class="text-xs rounded-full border border-green-800 bg-green-900/30 text-green-400 px-2.5 py-0.5"><%= t('auction.status.connected') %></span>
-            <% } else if (receiving) { %>
-              <span class="text-xs rounded-full border border-amber-800 bg-amber-950/40 text-amber-300 px-2.5 py-0.5" title="<%= live && live.error ? live.error : '' %>"><%= t('auction.status.disconnected') %></span>
-            <% } else { %>
-              <span class="text-xs rounded-full border border-neutral-700 text-neutral-400 px-2.5 py-0.5"><%= t('auction.donations.receivingOff') %></span>
-            <% } %>
-          </div>
-          <% if (hasError) { %>
-            <p class="mb-3 text-sm text-red-400"><%= t('auction.settings.errors.' + error) %></p>
-          <% } %>
-          <form method="post" action="/<%= channel.channelLogin %>/auction/settings" class="flex flex-col sm:flex-row gap-2">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-            <input type="hidden" name="action" value="<%= card.action %>" />
-            <label class="sr-only" for="w-<%= card.key %>"><%= t(card.label) %></label>
-            <input id="w-<%= card.key %>" name="widget" type="password" autocomplete="off" class="<%= inputClass %> font-mono"
-                   placeholder="<%= stored ? t('auction.settings.stored', { masked: stored.masked }) : card.placeholder %>" />
-            <button type="submit" class="<%= buttonClass %> shrink-0"><%= t('auction.settings.saveLink') %></button>
-          </form>
-          <p class="<%= hintClass %>"><%= t(card.label) %></p>
-          <% if (stored) { %>
-            <form method="post" action="/<%= channel.channelLogin %>/auction/settings" class="mt-3">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-              <input type="hidden" name="action" value="clear" />
-              <input type="hidden" name="platform" value="<%= card.key %>" />
-              <button type="submit" class="<%= dangerButtonClass %>"><%= t('auction.settings.clear') %></button>
-            </form>
-          <% } %>
-        </div>
-      <% }) %>
-    </div>
-  </section>
 
   <form id="settings" method="post" action="/<%= channel.channelLogin %>/auction/settings" class="space-y-8 scroll-mt-24" data-auction-settings>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
@@ -100,9 +46,36 @@
         <input type="checkbox" name="lookup" value="1" class="mt-1 accent-amber-500" <%= settings.lookup ? 'checked' : '' %> />
         <span><%= t('auction.settings.lookup') %><span class="block <%= hintClass %>"><%= t('auction.settings.lookupHint') %></span></span>
       </label>
-      <div>
-        <label class="<%= labelClass %>" for="s-rules"><%= t('auction.settings.rules') %></label>
-        <textarea id="s-rules" name="rules" rows="6" maxlength="2000" class="<%= inputClass %>"><%= settings.rules %></textarea>
+      <div data-rules-editor>
+        <span class="<%= labelClass %>"><%= t('auction.settings.rules') %></span>
+        <div class="auction-rte-toolbar" role="toolbar" aria-label="<%= t('auction.settings.rules') %>">
+          <select class="auction-rte-size" data-rte-size title="<%= t('auction.settings.rte.size') %>">
+            <% [11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40].forEach(function (s) { %><option value="<%= s %>" <%= s === 14 ? 'selected' : '' %>><%= s %></option><% }) %>
+          </select>
+          <button type="button" class="auction-rte-btn font-bold" data-rte="bold" title="<%= t('auction.settings.rte.bold') %> (Ctrl+B)">B</button>
+          <button type="button" class="auction-rte-btn italic" data-rte="italic" title="<%= t('auction.settings.rte.italic') %> (Ctrl+I)">I</button>
+          <button type="button" class="auction-rte-btn underline" data-rte="underline" title="<%= t('auction.settings.rte.underline') %> (Ctrl+U)">U</button>
+          <label class="auction-rte-btn auction-rte-color" title="<%= t('auction.settings.rte.color') %>">
+            <span>A</span><input type="color" value="#facc15" data-rte-color />
+          </label>
+          <span class="auction-rte-sep"></span>
+          <button type="button" class="auction-rte-btn" data-rte="justifyLeft" title="<%= t('auction.settings.rte.left') %>"><svg viewBox="0 0 16 16" class="w-4 h-4"><path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" class="auction-rte-btn" data-rte="justifyCenter" title="<%= t('auction.settings.rte.center') %>"><svg viewBox="0 0 16 16" class="w-4 h-4"><path d="M2 3h12M4 6.5h8M2 10h12M4 13.5h8" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" class="auction-rte-btn" data-rte="justifyRight" title="<%= t('auction.settings.rte.right') %>"><svg viewBox="0 0 16 16" class="w-4 h-4"><path d="M2 3h12M6 6.5h8M2 10h12M6 13.5h8" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" class="auction-rte-btn" data-rte="justifyFull" title="<%= t('auction.settings.rte.justify') %>"><svg viewBox="0 0 16 16" class="w-4 h-4"><path d="M2 3h12M2 6.5h12M2 10h12M2 13.5h12" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <span class="auction-rte-sep"></span>
+          <button type="button" class="auction-rte-btn" data-rte="removeFormat" title="<%= t('auction.settings.rte.clear') %>">⌫</button>
+        </div>
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] items-start">
+          <div class="auction-rte" contenteditable="true" spellcheck="true" data-rte-area></div>
+          <div>
+            <span class="<%= labelClass %>"><%= t('auction.settings.rte.preview') %></span>
+            <div class="auction-rules-preview" data-rte-preview></div>
+          </div>
+        </div>
+        <input type="hidden" name="rulesDoc" data-rte-field />
+        <p class="<%= hintClass %>"><%= t('auction.settings.rte.hint') %></p>
+        <script type="application/json" id="rules-data"><%- safeJson(settings.rules) %></script>
       </div>
     </section>
 
@@ -164,7 +137,7 @@
         <span><%= t('auction.settings.donorChoice') %><span class="block <%= hintClass %>"><%= t('auction.settings.donorChoiceHint') %></span></span>
       </label>
       <div>
-        <label class="<%= labelClass %>" for="s-spice"><%= t('auction.settings.spice') %></label>
+        <label class="<%= labelClass %>" for="s-spice"><%= t('auction.settings.spiceCase') %></label>
         <input id="s-spice" name="spice" type="number" min="0" max="100" step="1" class="<%= numClass %>" value="<%= luck.spice %>" />
         <p class="<%= hintClass %>"><%= t('auction.settings.spiceHint') %></p>
       </div>
@@ -214,7 +187,12 @@
           <label class="<%= labelClass %>" for="s-wdur"><%= t('auction.settings.wheelDuration') %></label>
           <input id="s-wdur" name="wheelDuration" type="number" min="3" max="300" class="<%= numClass %>" value="<%= settings.wheel.durationSec %>" />
         </div>
+        <div>
+          <label class="<%= labelClass %>" for="s-wsur"><%= t('auction.settings.wheelSurprise') %></label>
+          <input id="s-wsur" name="wheelSurprise" type="number" min="0" max="100" step="5" class="<%= numClass %>" value="<%= settings.wheel.surprise %>" />
+        </div>
       </div>
+      <p class="<%= hintClass %>"><%= t('auction.wheel.surpriseHint') %></p>
     </section>
 
     <div class="flex justify-end">
@@ -224,5 +202,6 @@
 </main>
 
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
+<script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>
 <script src="<%= asset('/js/auction-settings.js') %>" defer></script>
 <%- include('partials/foot') %>

@@ -1,7 +1,9 @@
 // The donation auction (realtime/auctionManager.js does the live part):
 //
-//   /:channel/auction            the auction itself - lots, donations, timer, wheel, luck
-//   /:channel/auction/settings   the platforms' alert-widget links, currency, luck, timer, wheel
+//   /:channel/auction                      the auction itself - lots, donations, timer, wheel, luck
+//   /:channel/auction/settings             currency, rules, luck, timer, wheel
+//   /:channel/settings/auction-donations     the platforms' alert-widget links, in the channel's
+//                                          settings panel (lib/settingsNav.js)
 //
 // Levels 0-1 only: where the viewers' money goes is the streamer's decision, and the platform keys
 // read every donation of the channel, donor names included.
@@ -19,6 +21,10 @@ const { resolveDonatelloUserId } = require("../lib/donatelloWidgetPage");
 const { fromForm, CURRENCIES } = require("../lib/auctionSettings");
 const Luck = require("../lib/auctionLuck");
 const { channelEmoteList } = require("../lib/channelEmoteList");
+const wordStatsRepo = require("../db/wordStatsRepo");
+const profileCacheRepo = require("../db/profileCacheRepo");
+const { buildChannelNav } = require("../lib/channelNav");
+const { settingsNav } = require("../middleware/settingsNav");
 
 const router = express.Router();
 
@@ -43,12 +49,38 @@ function platformView(config) {
   };
 }
 
+// The wheel's centre emote until the streamer picks one: one of the channel's most used emotes
+// (the all-time row of the emote index - the cheapest read there is), among those the page can
+// draw. A different one of the top few each page load. null when the channel has no emote stats.
+const DEFAULT_EMOTE_POOL = 5;
+async function defaultEmoteFor(channel) {
+  const [{ emotes: top }, list] = await Promise.all([
+    wordStatsRepo.getChannelEmoteCloud(channel.channelLogin, "all", 20),
+    channelEmoteList(channel.channelId),
+  ]);
+  const byName = new Map(list.map((e) => [e.name, e.url]));
+  const pool = top.filter((row) => byName.has(row.word)).slice(0, DEFAULT_EMOTE_POOL);
+  if (!pool.length) return null;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  return { name: pick.word, url: byName.get(pick.word) };
+}
+
 router.get("/:channel/auction", requireLevel(1), async (req, res, next) => {
   try {
     const channel = await loadChannel(req, res);
     if (!channel) return;
-    const config = await auctionRepo.findByChannelId(channel.channelId, channel);
+    const [config, defaultEmote, broadcaster] = await Promise.all([
+      auctionRepo.findByChannelId(channel.channelId, channel),
+      defaultEmoteFor(channel).catch((err) => {
+        console.error(`[auction] ${channel.channelLogin}: default emote failed:`, err.message);
+        return null;
+      }),
+      profileCacheRepo.getOrFetchProfile(channel.channelId).catch(() => null),
+    ]);
     res.render("auction", {
+      defaultEmote,
+      broadcaster,
+      channelNav: buildChannelNav(channel, { permission: req.permissionLevel, active: "auction" }),
       channel,
       settings: config.settings,
       platforms: platformView(config),
@@ -59,12 +91,15 @@ router.get("/:channel/auction", requireLevel(1), async (req, res, next) => {
   }
 });
 
-// The emotes the wheel's centre may show (the picker beside the wheel).
+// The emotes the wheel's centre may show (the picker beside the wheel), and one popular one - the
+// page asks for it again when the first render had none (the emote sets were still loading after a
+// restart).
 router.get("/:channel/auction/emotes.json", requireLevel(1), async (req, res, next) => {
   try {
     const channel = await channelsRepo.findByLogin(req.params.channel);
     if (!channel) return res.status(404).json({ ok: false });
-    res.json({ ok: true, emotes: await channelEmoteList(channel.channelId) });
+    const [emotes, popular] = await Promise.all([channelEmoteList(channel.channelId), defaultEmoteFor(channel).catch(() => null)]);
+    res.json({ ok: true, emotes, popular });
   } catch (err) {
     next(err);
   }
@@ -77,14 +112,32 @@ router.get("/:channel/auction/settings", requireLevel(1), async (req, res, next)
     const config = await auctionRepo.findByChannelId(channel.channelId, channel);
     res.render("auctionSettings", {
       channel,
+      settingsTab: "main",
       settings: config.settings,
-      platforms: platformView(config),
-      status: auctionManager.statusOf(channel.channelId),
-      receiving: config.receiving,
       currencies: CURRENCIES,
       animations: Luck.ANIMATION_KEYS,
       ratesInfo: auctionManager.ratesInfo(),
-      saved: typeof req.query.saved === "string" ? req.query.saved.slice(0, 20) : null,
+      saved: req.query.saved === "settings" ? "settings" : null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// The address the platforms page had before it moved into the settings panel.
+router.get("/:channel/auction/settings/platforms", (req, res) => res.redirect(301, `/${encodeURIComponent(req.params.channel)}/settings/auction-donations`));
+
+router.get("/:channel/settings/auction-donations", requireLevel(1), settingsNav("auctionPlatforms"), async (req, res, next) => {
+  try {
+    const channel = await loadChannel(req, res);
+    if (!channel) return;
+    const config = await auctionRepo.findByChannelId(channel.channelId, channel);
+    res.render("auctionPlatforms", {
+      channel,
+      platforms: platformView(config),
+      status: auctionManager.statusOf(channel.channelId),
+      receiving: config.receiving,
+      saved: ["connected", "cleared"].includes(req.query.saved) ? req.query.saved : null,
       error: ERROR_KEYS.has(req.query.error) ? req.query.error : null,
       errorPlatform: PLATFORMS.includes(req.query.platform) ? req.query.platform : null,
     });
@@ -98,21 +151,31 @@ router.post("/:channel/auction/settings", settingsWriteLimiter, requireLevel(1),
     const channel = await loadChannel(req, res);
     if (!channel) return;
     const back = `/${channel.channelLogin}/auction/settings`;
+    if (String(req.body.action || "") !== "saveSettings") return res.redirect(back);
+    const current = await auctionRepo.findByChannelId(channel.channelId, channel);
+    const next = fromForm(req.body, current.settings);
+    await auctionRepo.saveSettings(channel, next);
+    await settingsChangeLogRepo.logChange({ channelLogin: channel.channelLogin, user: req.user, category: "auction", action: "update", target: "settings", before: current.settings, after: next });
+    await auctionManager.reload(channel);
+    return res.redirect(`${back}?saved=settings`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/:channel/settings/auction-donations", settingsWriteLimiter, requireLevel(1), verifyToken, async (req, res, next) => {
+  try {
+    const channel = await loadChannel(req, res);
+    if (!channel) return;
+    const back = `/${channel.channelLogin}/settings/auction-donations`;
     const action = String(req.body.action || "");
     const platform = String(req.body.platform || "");
     const fail = (error, anchor) => res.redirect(`${back}?error=${ERROR_KEYS.has(error) ? error : "empty"}&platform=${anchor}#${anchor}`);
     // Nothing secret goes into the change log - only which platform and what happened.
-    const log = (logAction, target, before = null, after = null) =>
-      settingsChangeLogRepo.logChange({ channelLogin: channel.channelLogin, user: req.user, category: "auction", action: logAction, target, before, after });
+    const log = (logAction, target) =>
+      settingsChangeLogRepo.logChange({ channelLogin: channel.channelLogin, user: req.user, category: "auction", action: logAction, target, before: null, after: null });
 
-    let anchor = "platforms";
-    if (action === "saveSettings") {
-      const current = await auctionRepo.findByChannelId(channel.channelId, channel);
-      const next = fromForm(req.body, current.settings);
-      await auctionRepo.saveSettings(channel, next);
-      await log("update", "settings", current.settings, next);
-      anchor = "settings";
-    } else if (action === "saveDonationAlerts") {
+    if (action === "saveDonationAlerts") {
       const parsed = parseDonationAlertsToken(req.body.widget);
       if (!parsed.ok) return fail(parsed.error, "donationAlerts");
       await auctionRepo.setDonationAlerts(channel, { token: parsed.token });
@@ -137,7 +200,7 @@ router.post("/:channel/auction/settings", settingsWriteLimiter, requireLevel(1),
     }
 
     await auctionManager.reload(channel);
-    return res.redirect(`${back}?saved=${anchor === "settings" ? "settings" : action === "clear" ? "cleared" : "connected"}#${anchor}`);
+    return res.redirect(`${back}?saved=${action === "clear" ? "cleared" : "connected"}`);
   } catch (err) {
     next(err);
   }

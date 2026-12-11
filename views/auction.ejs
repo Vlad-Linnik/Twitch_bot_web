@@ -7,8 +7,10 @@
   Every donor name and message reaches the page through textContent only - it is viewers' text.
 %>
 <main class="pt-14 mx-auto w-full max-w-[1700px] px-4 py-6 auction" data-auction>
+  <div class="max-w-7xl mx-auto px-2">
+    <%- include('partials/channelHeader', { channel, broadcaster, channelNav }) %>
+  </div>
   <div class="flex flex-wrap items-center gap-3 mb-4">
-    <h1 class="text-xl font-bold text-neutral-100 mr-2"><%= t('auction.title') %></h1>
     <nav class="flex rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="tablist">
       <button type="button" role="tab" class="auction-tab" data-tab="lots" aria-selected="true"><%= t('auction.tabs.lots') %></button>
       <button type="button" role="tab" class="auction-tab" data-tab="wheel" aria-selected="false"><%= t('auction.tabs.wheel') %></button>
@@ -20,7 +22,7 @@
     <%# Left: rules %>
     <aside class="auction-panel p-4 order-3 xl:order-1">
       <h2 class="auction-label mb-2"><%= t('auction.rulesTitle') %></h2>
-      <div class="text-sm text-neutral-300 whitespace-pre-line leading-relaxed" data-rules></div>
+      <div class="auction-rules" data-rules></div>
       <div class="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
         <span data-lot-count></span>
         <span data-total></span>
@@ -40,6 +42,7 @@
           </div>
           <ol class="auction-lots" data-lots></ol>
           <p class="text-center text-neutral-500 text-sm py-16" data-lots-empty hidden><%= t('auction.lots.empty') %></p>
+          <p class="text-center text-neutral-500 text-sm py-8" data-lots-none hidden><%= t('auction.lots.noneFound') %></p>
           <form class="flex flex-wrap gap-2 p-3 border-t border-neutral-800" data-add-lot>
             <input class="auction-input flex-1 min-w-[12rem]" name="name" maxlength="120" placeholder="<%= t('auction.lots.name') %>" autocomplete="off" required />
             <input class="auction-input w-32" name="amount" inputmode="decimal" placeholder="<%= t('auction.lots.amount') %>" autocomplete="off" />
@@ -79,11 +82,6 @@
               <button type="button" class="auction-btn auction-btn-ghost" data-wheel-reset><%= t('auction.wheel.reset') %></button>
             </div>
             <div class="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs text-neutral-400">
-              <label class="flex items-center gap-2" title="<%= t('auction.wheel.surpriseHint') %>">
-                <%= t('auction.wheel.surprise') %>
-                <input type="range" min="0" max="100" step="5" class="accent-amber-500 w-28" data-wheel-surprise />
-                <span class="tabular-nums w-9" data-wheel-surprise-value></span>
-              </label>
               <div class="relative">
                 <button type="button" class="auction-btn auction-btn-ghost" data-emote-toggle aria-expanded="false">
                   <img alt="" class="w-5 h-5 object-contain" data-emote-preview hidden />
@@ -142,6 +140,12 @@
         </div>
         <input type="search" class="auction-input m-2 w-[calc(100%-1rem)] py-1" placeholder="<%= t('auction.donations.search') %>" data-done-search hidden />
         <div class="auction-donations p-2 space-y-2" data-donations></div>
+        <div class="relative border-t border-neutral-800 p-2">
+          <button type="button" class="auction-btn auction-btn-ghost w-full justify-between" data-auto-add aria-haspopup="menu" title="<%= t('auction.autoAdd.label') %>">
+            <span class="text-neutral-500">⇢ <%= t('auction.autoAdd.label') %>:</span> <span data-auto-add-label></span> <span aria-hidden="true">▾</span>
+          </button>
+          <div class="auction-menu" role="menu" data-auto-add-menu hidden></div>
+        </div>
       </div>
     </aside>
   </div>
@@ -186,6 +190,8 @@
     currency: settings.currency,
     rules: settings.rules,
     wheel: settings.wheel,
+    luckEnabled: settings.luck.enabled,
+    defaultEmote: defaultEmote,
     locale: locale,
     labels: t('auction'),
   }) %></script>
@@ -194,6 +200,7 @@
 <script src="<%= asset('/js/games/gameVolume.js') %>"></script>
 <script src="<%= asset('/js/shared/wheel-math.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
+<script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>
 <script src="<%= asset('/js/auction-wheel.js') %>" defer></script>
 <script src="<%= asset('/js/auction-luck-case.js') %>" defer></script>
 <script src="<%= asset('/js/auction-luck-pinball.js') %>" defer></script>

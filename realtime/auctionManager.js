@@ -15,7 +15,7 @@ const crypto = require("crypto");
 const auctionRepo = require("../db/auctionRepo");
 const channelsRepo = require("../db/channelsRepo");
 const { computePermission } = require("../middleware/permissions");
-const { AuctionState } = require("../lib/auctionState");
+const { AuctionState, AUTO_ADD } = require("../lib/auctionState");
 const Luck = require("../lib/auctionLuck");
 const { CONNECTORS } = require("./auctionConnectors");
 const { createCurrencyRates } = require("../lib/currencyRates");
@@ -25,6 +25,12 @@ const { ensureAppAccessToken } = require("../twitch/appToken");
 const env = require("../config/env");
 
 const SAVE_DEBOUNCE_MS = 1000;
+// The commands undo can take back (lib/auctionState.js, checkpoint/undoLast).
+const UNDOABLE = new Set([
+  "lot.add", "lot.adjust", "lot.rename", "lot.remove", "lot.card", "lot.alias",
+  "donation.add", "donation.assign", "donation.newLot", "donation.split", "donation.random",
+  "donation.dismiss", "donation.undo", "donation.setValue",
+]);
 const BROADCAST_DEBOUNCE_MS = 40;
 const PERMISSION_RECHECK_MS = 60 * 1000;
 const MAX_MESSAGE_BYTES = 8192;
@@ -109,6 +115,7 @@ class Session {
       state: this.state.snapshot(Date.now()),
       status: this.status,
       receiving: Boolean(this.config && this.config.receiving),
+      autoAdd: this.config ? this.config.settings.autoAdd : "off",
       platforms: this.platformsConfigured(),
       serverNow: Date.now(),
     };
@@ -185,7 +192,7 @@ class Session {
     }
     this.state.addDonation(
       { dedupeKey: parsed.dedupeKey, testKey: parsed.testKey, platform: parsed.platform, donor: parsed.donor, message: parsed.message, original, value, test: parsed.test },
-      { luck: settings.luck, now: Date.now() }
+      { luck: settings.luck, now: Date.now(), autoAdd: settings.autoAdd }
     );
   }
 
@@ -323,6 +330,10 @@ async function handleCommand(session, ws, principal, msg) {
   }
   const s = session.state;
   const now = Date.now();
+  // Everything the streamer changes can be taken back with undo - except a luck roll, which is
+  // rolled once.
+  const undoable = UNDOABLE.has(msg.type);
+  if (undoable) s.checkpoint();
   let result;
   switch (msg.type) {
     case "lot.add":
@@ -359,7 +370,7 @@ async function handleCommand(session, ws, principal, msg) {
       if (!(value > 0)) return reply({ ok: false, error: "bad" });
       result = s.addDonation(
         { platform: "manual", donor: asText(msg.donor, 64), message: asText(msg.message, 500), original: { value, currency: session.settings.currency }, value, manual: true },
-        { luck: session.settings.luck, now }
+        { luck: session.settings.luck, now, autoAdd: session.settings.autoAdd }
       );
       break;
     }
@@ -390,6 +401,7 @@ async function handleCommand(session, ws, principal, msg) {
       break;
     case "donation.roll": {
       const luck = session.settings.luck;
+      if (!luck.enabled) return reply({ ok: false, error: "luckOff" });
       result = s.roll(asId(msg.id), { odds: luck.odds, u: uniform(), now });
       if (result.ok) {
         const d = result.donation;
@@ -424,6 +436,23 @@ async function handleCommand(session, ws, principal, msg) {
       }
       break;
     }
+    case "undo":
+      result = s.undoLast();
+      break;
+    case "lot.alias":
+      result = s.learnAlias(asText(msg.term, 60), asId(msg.lotId));
+      break;
+    case "autoAdd": {
+      const mode = AUTO_ADD.includes(msg.mode) ? msg.mode : null;
+      if (!mode) return reply({ ok: false, error: "bad" });
+      const channel = { channelId: session.channelId, channelLogin: session.channelLogin };
+      const settings = { ...session.config.settings, autoAdd: mode };
+      await auctionRepo.saveSettings(channel, settings);
+      session.config = { ...session.config, settings };
+      session.scheduleBroadcast();
+      result = { ok: true };
+      break;
+    }
     case "receiving": {
       const on = msg.on === true;
       await auctionRepo.setReceiving({ channelId: session.channelId, channelLogin: session.channelLogin }, on);
@@ -434,6 +463,7 @@ async function handleCommand(session, ws, principal, msg) {
     default:
       return;
   }
+  if (undoable && !(result && result.ok)) s.dropCheckpoint();
   reply({ ok: Boolean(result && result.ok), error: result && result.error });
 }
 

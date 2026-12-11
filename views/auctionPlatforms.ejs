@@ -1,0 +1,79 @@
+<%- include('partials/head', { title: channel.channelLogin + ' · ' + t('auction.settings.platforms') }) %>
+<%- include('partials/nav') %>
+<%#
+  The auction's donation platforms (routes/auction.js), in the channel's settings panel: the
+  alert-widget link of each, its own small form. The keys are stored encrypted; the page shows only their last characters.
+%>
+<%
+  const inputClass = 'w-full bg-neutral-950 border border-neutral-800 rounded-md px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-amber-500';
+  const hintClass = 'text-xs text-neutral-500 mt-1';
+  const buttonClass = 'px-4 py-2 rounded-md bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-semibold';
+  const dangerButtonClass = 'px-3 py-2 rounded-md border border-red-900 hover:border-red-700 text-red-400 text-sm';
+  const sectionClass = 'rounded-lg border border-neutral-800 bg-neutral-900 p-6 scroll-mt-24';
+  const cards = [
+    { key: 'donationAlerts', name: 'DonationAlerts', action: 'saveDonationAlerts', label: 'auction.settings.daLabel', placeholder: 'https://www.donationalerts.com/widget/alerts?group_id=1&token=…' },
+    { key: 'donatello', name: 'Donatello', action: 'saveDonatello', label: 'auction.settings.dnLabel', placeholder: 'https://donatello.to/widget/…/token/…' },
+    { key: 'donatePay', name: 'DonatePay', action: 'saveDonatePay', label: 'auction.settings.dpLabel', placeholder: 'https://widget.donatepay.eu/alert-box/widget/…' },
+  ];
+%>
+<%- include('partials/settingsShellOpen') %>
+<main class="max-w-4xl mx-auto px-6 pt-8 pb-16">
+  <h1 class="text-2xl font-bold text-neutral-100 mb-2"><%= t('auction.settings.platforms') %></h1>
+  <p class="mb-6 text-sm"><a class="text-amber-400/80 hover:text-amber-300" href="/<%= channel.channelLogin %>/auction">← <%= t('auction.title') %></a>
+    · <a class="text-amber-400/80 hover:text-amber-300" href="/<%= channel.channelLogin %>/auction/settings"><%= t('auction.settings.title') %></a></p>
+
+  <% if (saved) { %>
+    <p class="mb-6 rounded-md border border-green-800 bg-green-900/30 text-green-300 text-sm px-4 py-3">
+      <%= saved === 'connected' ? t('auction.settings.connected') : t('auction.settings.cleared') %>
+    </p>
+  <% } %>
+
+  <section id="platforms" class="<%= sectionClass %>">
+    <h2 class="text-lg font-semibold text-neutral-100 mb-1"><%= t('auction.settings.platforms') %></h2>
+    <p class="text-sm text-neutral-400 mb-2"><%= t('auction.settings.platformsHint') %></p>
+    <p class="text-xs text-neutral-500 mb-5"><%= t('auction.settings.receivingNote') %></p>
+    <div class="space-y-6">
+      <% cards.forEach(function (card) {
+           const stored = platforms[card.key];
+           const live = status[card.name];
+           const hasError = error && errorPlatform === card.key; %>
+        <div id="<%= card.key %>" class="rounded-md border border-neutral-800 bg-neutral-950/50 p-4 scroll-mt-24">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="text-sm font-semibold text-neutral-100"><%= card.name %></h3>
+            <% if (!stored) { %>
+              <span class="text-xs rounded-full border border-neutral-700 text-neutral-500 px-2.5 py-0.5"><%= t('auction.status.off') %></span>
+            <% } else if (live && live.connected) { %>
+              <span class="text-xs rounded-full border border-green-800 bg-green-900/30 text-green-400 px-2.5 py-0.5"><%= t('auction.status.connected') %></span>
+            <% } else if (receiving) { %>
+              <span class="text-xs rounded-full border border-amber-800 bg-amber-950/40 text-amber-300 px-2.5 py-0.5" title="<%= live && live.error ? live.error : '' %>"><%= t('auction.status.disconnected') %></span>
+            <% } else { %>
+              <span class="text-xs rounded-full border border-neutral-700 text-neutral-400 px-2.5 py-0.5"><%= t('auction.donations.receivingOff') %></span>
+            <% } %>
+          </div>
+          <% if (hasError) { %>
+            <p class="mb-3 text-sm text-red-400"><%= t('auction.settings.errors.' + error) %></p>
+          <% } %>
+          <form method="post" action="/<%= channel.channelLogin %>/settings/auction-donations" class="flex flex-col sm:flex-row gap-2">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <input type="hidden" name="action" value="<%= card.action %>" />
+            <label class="sr-only" for="w-<%= card.key %>"><%= t(card.label) %></label>
+            <input id="w-<%= card.key %>" name="widget" type="password" autocomplete="off" class="<%= inputClass %> font-mono"
+                   placeholder="<%= stored ? t('auction.settings.stored', { masked: stored.masked }) : card.placeholder %>" />
+            <button type="submit" class="<%= buttonClass %> shrink-0"><%= t('auction.settings.saveLink') %></button>
+          </form>
+          <p class="<%= hintClass %>"><%= t(card.label) %></p>
+          <% if (stored) { %>
+            <form method="post" action="/<%= channel.channelLogin %>/settings/auction-donations" class="mt-3">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+              <input type="hidden" name="action" value="clear" />
+              <input type="hidden" name="platform" value="<%= card.key %>" />
+              <button type="submit" class="<%= dangerButtonClass %>"><%= t('auction.settings.clear') %></button>
+            </form>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+</main>
+<%- include('partials/settingsShellClose') %>
+<%- include('partials/foot') %>

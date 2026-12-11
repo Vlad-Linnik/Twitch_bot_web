@@ -1,0 +1,13 @@
+<%#
+  The auction settings' header: back to the auction, the title, and the two pages' tabs.
+  Expects: channel, settingsTab ("main"). The platforms tab leads into the channel's settings panel.
+%>
+<a href="/<%= channel.channelLogin %>/auction" class="inline-block mb-4 text-sm text-amber-400/80 hover:text-amber-300"><%= t('auction.settings.back') %></a>
+<h1 class="text-2xl font-bold text-neutral-100 mb-4"><%= t('auction.settings.title') %></h1>
+<nav class="flex gap-1 mb-6 border-b border-neutral-800">
+  <% [['main', '/auction/settings', 'auction.settings.tabMain'], ['platforms', '/settings/auction-donations', 'auction.settings.platforms']].forEach(function (tab) { %>
+    <a href="/<%= channel.channelLogin %><%= tab[1] %>"
+       class="px-4 py-2 -mb-px text-sm font-semibold border-b-2 <%= settingsTab === tab[0] ? 'border-amber-500 text-amber-300' : 'border-transparent text-neutral-400 hover:text-neutral-200' %>"
+       <% if (settingsTab === tab[0]) { %>aria-current="page"<% } %>><%= t(tab[2]) %></a>
+  <% }) %>
+</nav>
