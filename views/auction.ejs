@@ -1,0 +1,201 @@
+<%- include('partials/head', { title: channel.channelLogin + ' · ' + t('auction.title') }) %>
+<%- include('partials/nav') %>
+<%#
+  The donation auction (routes/auction.js; live state over /ws/auction, realtime/auctionManager.js).
+  The page is a shell the script fills: lots in the middle, donations and the timer on the right,
+  the rules on the left; the wheel is a second tab; the luck roll is an overlay over everything.
+  Every donor name and message reaches the page through textContent only - it is viewers' text.
+%>
+<main class="pt-14 mx-auto w-full max-w-[1700px] px-4 py-6 auction" data-auction>
+  <div class="flex flex-wrap items-center gap-3 mb-4">
+    <h1 class="text-xl font-bold text-neutral-100 mr-2"><%= t('auction.title') %></h1>
+    <nav class="flex rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="tablist">
+      <button type="button" role="tab" class="auction-tab" data-tab="lots" aria-selected="true"><%= t('auction.tabs.lots') %></button>
+      <button type="button" role="tab" class="auction-tab" data-tab="wheel" aria-selected="false"><%= t('auction.tabs.wheel') %></button>
+    </nav>
+    <a href="/<%= channel.channelLogin %>/auction/settings" class="ml-auto text-sm text-neutral-400 hover:text-amber-300">⚙ <%= t('auction.settingsLink') %></a>
+  </div>
+
+  <div class="grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_24rem] items-start">
+    <%# Left: rules %>
+    <aside class="auction-panel p-4 order-3 xl:order-1">
+      <h2 class="auction-label mb-2"><%= t('auction.rulesTitle') %></h2>
+      <div class="text-sm text-neutral-300 whitespace-pre-line leading-relaxed" data-rules></div>
+      <div class="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
+        <span data-lot-count></span>
+        <span data-total></span>
+      </div>
+      <button type="button" class="mt-3 w-full auction-btn auction-btn-ghost" data-finish><%= t('auction.finish') %></button>
+    </aside>
+
+    <%# Middle: lots, or the wheel %>
+    <section class="order-1 xl:order-2 min-w-0">
+      <div data-view="lots">
+        <div class="auction-panel">
+          <div class="flex items-center gap-3 px-4 py-2 border-b border-neutral-800 text-xs uppercase tracking-wide text-neutral-500">
+            <span class="w-8 text-center">N</span>
+            <span class="w-10 text-center">#</span>
+            <input type="search" class="auction-input flex-1 max-w-sm py-1" placeholder="<%= t('auction.lots.search') %>" data-lot-search />
+            <span class="ml-auto pr-24"><%= t('auction.lots.amount') %></span>
+          </div>
+          <ol class="auction-lots" data-lots></ol>
+          <p class="text-center text-neutral-500 text-sm py-16" data-lots-empty hidden><%= t('auction.lots.empty') %></p>
+          <form class="flex flex-wrap gap-2 p-3 border-t border-neutral-800" data-add-lot>
+            <input class="auction-input flex-1 min-w-[12rem]" name="name" maxlength="120" placeholder="<%= t('auction.lots.name') %>" autocomplete="off" required />
+            <input class="auction-input w-32" name="amount" inputmode="decimal" placeholder="<%= t('auction.lots.amount') %>" autocomplete="off" />
+            <span class="self-center text-neutral-400 text-sm" data-currency></span>
+            <button type="submit" class="auction-btn auction-btn-primary"><%= t('auction.lots.add') %></button>
+            <button type="button" class="auction-btn auction-btn-ghost" data-add-as-donation title="<%= t('auction.lots.addAsDonationHint') %>"><%= t('auction.lots.addAsDonation') %></button>
+          </form>
+        </div>
+      </div>
+
+      <div data-view="wheel" hidden>
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] items-start">
+          <div class="auction-panel p-4">
+            <div class="auction-wheel-stage relative mx-auto w-full max-w-[min(40rem,calc(100vh-12rem))] aspect-square select-none">
+              <canvas class="absolute inset-0 w-full h-full" data-wheel-canvas></canvas>
+              <svg class="auction-wheel-pointer absolute left-1/2 -top-1 w-10 h-12" viewBox="0 0 36 44" aria-hidden="true" data-wheel-pointer>
+                <path d="M18 43 3 9a15 15 0 1 1 30 0Z" fill="#fafaf9" stroke="#0c0a09" stroke-width="2.5"/>
+              </svg>
+              <div class="auction-wheel-hub" aria-hidden="true" data-wheel-hub><img alt="" data-wheel-emote hidden /></div>
+              <div class="auction-wheel-overlay" data-wheel-overlay aria-live="polite"></div>
+            </div>
+            <p class="text-center text-sm text-neutral-500 mt-3" data-wheel-empty hidden><%= t('auction.wheel.empty') %></p>
+            <div class="mt-4 flex flex-wrap items-end justify-center gap-3">
+              <div class="flex rounded-lg border border-neutral-800 bg-neutral-950 p-1" role="radiogroup" aria-label="<%= t('auction.wheel.mode') %>">
+                <button type="button" class="auction-seg" data-wheel-mode="plain"><%= t('auction.wheel.plain') %></button>
+                <button type="button" class="auction-seg" data-wheel-mode="elimination"><%= t('auction.wheel.elimination') %></button>
+              </div>
+              <label class="text-xs text-neutral-500"><%= t('auction.wheel.duration') %>
+                <input type="number" min="3" max="300" class="auction-input w-20 block mt-1" data-wheel-duration />
+              </label>
+              <label class="auction-switch" title="<%= t('auction.wheel.autoSpinHint') %>" data-wheel-auto-wrap>
+                <input type="checkbox" data-wheel-auto />
+                <span class="auction-switch-track" aria-hidden="true"></span>
+                <span class="text-xs text-neutral-300"><%= t('auction.wheel.autoSpin') %></span>
+              </label>
+              <button type="button" class="auction-btn auction-btn-primary px-8 py-3 text-base" data-wheel-spin><%= t('auction.wheel.spin') %></button>
+              <button type="button" class="auction-btn auction-btn-ghost" data-wheel-reset><%= t('auction.wheel.reset') %></button>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs text-neutral-400">
+              <label class="flex items-center gap-2" title="<%= t('auction.wheel.surpriseHint') %>">
+                <%= t('auction.wheel.surprise') %>
+                <input type="range" min="0" max="100" step="5" class="accent-amber-500 w-28" data-wheel-surprise />
+                <span class="tabular-nums w-9" data-wheel-surprise-value></span>
+              </label>
+              <div class="relative">
+                <button type="button" class="auction-btn auction-btn-ghost" data-emote-toggle aria-expanded="false">
+                  <img alt="" class="w-5 h-5 object-contain" data-emote-preview hidden />
+                  <%= t('auction.wheel.emote') %>
+                </button>
+                <div class="auction-emote-panel" data-emote-panel hidden>
+                  <div class="flex gap-2 mb-2">
+                    <input type="search" class="auction-input flex-1 py-1" placeholder="<%= t('auction.wheel.emoteSearch') %>" data-emote-search autocomplete="off" />
+                    <button type="button" class="auction-btn auction-btn-ghost px-2 py-1" data-emote-none><%= t('auction.wheel.emoteNone') %></button>
+                  </div>
+                  <div class="grid grid-cols-6 gap-1 max-h-72 overflow-y-auto" data-emote-grid></div>
+                  <p class="text-xs text-neutral-500 py-2" data-emote-note hidden></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="auction-panel p-2 space-y-2">
+            <div class="flex flex-wrap items-center gap-2 px-1 text-xs text-neutral-400">
+              <button type="button" class="auction-btn auction-btn-ghost px-2 py-1" data-wheel-all><%= t('auction.wheel.all') %></button>
+              <label class="flex items-center gap-1"><%= t('auction.wheel.top') %>
+                <input type="number" min="1" max="300" class="auction-input w-16 py-1" data-wheel-top />
+              </label>
+            </div>
+            <ol class="space-y-1 text-sm" data-wheel-list></ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <%# Right: timer and donations %>
+    <aside class="order-2 xl:order-3 space-y-4">
+      <div class="auction-panel p-4">
+        <div class="flex items-center gap-3">
+          <div class="flex flex-col gap-1">
+            <button type="button" class="auction-btn auction-btn-ghost px-2 py-0.5 text-xs" data-timer-add="60"><%= t('auction.timer.plus') %></button>
+            <button type="button" class="auction-btn auction-btn-ghost px-2 py-0.5 text-xs" data-timer-add="-60"><%= t('auction.timer.minus') %></button>
+          </div>
+          <div class="auction-timer flex-1 text-center" data-timer>20:00</div>
+          <div class="flex flex-col gap-1">
+            <button type="button" class="auction-btn auction-btn-primary px-3 py-1 text-xs" data-timer-toggle><%= t('auction.timer.start') %></button>
+            <button type="button" class="auction-btn auction-btn-ghost px-3 py-1 text-xs" data-timer-reset><%= t('auction.timer.reset') %></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="auction-panel">
+        <div class="p-3 border-b border-neutral-800 space-y-2">
+          <div class="flex items-center gap-2">
+            <button type="button" class="auction-btn flex-1" data-receiving></button>
+          </div>
+          <ul class="flex flex-wrap gap-1.5 text-[11px]" data-platforms></ul>
+        </div>
+        <div class="flex p-1 gap-1 border-b border-neutral-800" role="tablist">
+          <button type="button" class="auction-seg flex-1" data-dtab="pending"><%= t('auction.donations.pending') %> <span data-pending-count></span></button>
+          <button type="button" class="auction-seg flex-1" data-dtab="done"><%= t('auction.donations.done') %></button>
+        </div>
+        <input type="search" class="auction-input m-2 w-[calc(100%-1rem)] py-1" placeholder="<%= t('auction.donations.search') %>" data-done-search hidden />
+        <div class="auction-donations p-2 space-y-2" data-donations></div>
+      </div>
+    </aside>
+  </div>
+
+  <%# The luck roll %>
+  <div class="auction-luck" data-luck hidden>
+    <div class="auction-luck-top">
+      <button type="button" class="auction-btn auction-btn-ghost text-xs" data-luck-sound></button>
+      <div class="text-center min-w-0">
+        <div class="auction-luck-title" data-luck-title></div>
+        <div class="text-sm text-neutral-400 truncate" data-luck-message></div>
+      </div>
+      <button type="button" class="auction-btn auction-btn-ghost text-xs" data-luck-skip><%= t('auction.luck.skip') %> ⏩</button>
+    </div>
+    <div class="auction-luck-stage" data-luck-stage></div>
+    <div class="auction-luck-result" data-luck-result hidden>
+      <div class="auction-luck-verdict" data-luck-verdict></div>
+      <div class="text-neutral-300" data-luck-sum></div>
+      <button type="button" class="auction-btn auction-btn-ghost mt-3" data-luck-close><%= t('auction.luck.close') %></button>
+    </div>
+    <div class="auction-luck-tally auction-luck-tally-won"><span class="auction-label text-amber-400"><%= t('auction.luck.wonTotal') %></span><b data-luck-won>0</b></div>
+    <div class="auction-luck-tally auction-luck-tally-burned"><span class="auction-label text-red-400"><%= t('auction.luck.burnedTotal') %></span><b data-luck-burned>0</b></div>
+  </div>
+
+  <%# Small dialogs: choose a lot, split, pick another card %>
+  <dialog class="auction-dialog" data-dialog>
+    <form method="dialog" class="space-y-3" data-dialog-form>
+      <h3 class="text-base font-semibold text-neutral-100" data-dialog-title></h3>
+      <div data-dialog-body class="space-y-2 max-h-[60vh] overflow-auto"></div>
+      <p class="text-xs text-neutral-400" data-dialog-note></p>
+      <div class="flex justify-end gap-2">
+        <button value="cancel" class="auction-btn auction-btn-ghost"><%= t('auction.donations.cancel') %></button>
+        <button value="ok" class="auction-btn auction-btn-primary" data-dialog-ok></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="auction-card-pop" data-card-pop hidden></div>
+
+  <script type="application/json" id="auction-data"><%- safeJson({
+    channel: channel.channelLogin,
+    currency: settings.currency,
+    rules: settings.rules,
+    wheel: settings.wheel,
+    locale: locale,
+    labels: t('auction'),
+  }) %></script>
+</main>
+
+<script src="<%= asset('/js/games/gameVolume.js') %>"></script>
+<script src="<%= asset('/js/shared/wheel-math.js') %>" defer></script>
+<script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
+<script src="<%= asset('/js/auction-wheel.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-case.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-pinball.js') %>" defer></script>
+<script src="<%= asset('/js/auction.js') %>" defer></script>
+<%- include('partials/foot') %>

@@ -12,6 +12,7 @@ const durakRoomManager = require("./durakRoomManager");
 const { createQuickMatchManager } = require("./quickMatchManager");
 const spectatorHubManager = require("./spectatorHubManager");
 const donationMediaManager = require("./donationMediaManager");
+const auctionManager = require("./auctionManager");
 const battleshipEngine = require("../lib/battleshipEngine");
 const chessMatch = require("../lib/chessMatch");
 const gameCatalogRepo = require("../db/gameCatalogRepo");
@@ -74,6 +75,7 @@ function buildHandlers() {
   // with the key from their link and no session, so this handler decides admission itself - see
   // authorizeUpgrade below.
   handlers.set("/ws/donation-media", donationMediaManager);
+  handlers.set("/ws/auction", auctionManager);
   return handlers;
 }
 

@@ -60,8 +60,7 @@ const suggestions = require("../lib/mediaSuggestions");
 const imageGuard = require("../lib/userImageGuard");
 const { sanitizeReturnTo } = require("../lib/returnTo");
 const { fetchAllowedImage } = require("../lib/remoteImage");
-const emoteImages = require("../twitch/emoteImages");
-const { isAllowedImageUrl } = require("../lib/emoteImageHosts");
+const { channelEmoteList } = require("../lib/channelEmoteList");
 const { isAllowedMediaImageUrl } = require("../lib/mediaImageHosts");
 const { createDiscussionRoutes } = require("./discussionRoutes");
 
@@ -520,25 +519,7 @@ function createMediaSectionRouter(cfg) {
       try {
         const { channel, permission } = req;
         if (!(permission <= 1)) return res.status(403).json({ ok: false, error: "forbidden" });
-        const id = String(channel.channelId);
-        const sets = await Promise.all([
-          emoteImages.getSevenTvEmoteImages(id),
-          emoteImages.getChannelEmoteImages(id),
-          emoteImages.getBttvEmoteImages(id),
-          emoteImages.getFfzEmoteImages(id),
-          emoteImages.getSevenTvGlobalImages(),
-          emoteImages.getGlobalEmoteImages(),
-        ].map((p) => Promise.resolve(p).catch(() => new Map())));
-        const seen = new Set();
-        const emotes = [];
-        for (const set of sets) {
-          for (const [name, url] of set || []) {
-            if (seen.has(name) || !isAllowedImageUrl(url)) continue;
-            seen.add(name);
-            emotes.push({ name, url });
-          }
-        }
-        res.json({ ok: true, emotes: emotes.slice(0, 2000) });
+        res.json({ ok: true, emotes: await channelEmoteList(channel.channelId) });
       } catch (err) {
         next(err);
       }

@@ -236,6 +236,32 @@ module.exports = [
       </svg>`,
   },
   {
+    id: "auction",
+    // Per channel and owner-only, like the Unban Bureau's card is per channel: /auction forwards
+    // to the visitor's own /<channel>/auction (routes/games.js), and the card is shown only to a
+    // visitor who owns a channel (requiresOwner).
+    url: "/auction",
+    nameKey: "games.auction.name",
+    descKey: "games.auction.cardDescription",
+    requiresOwner: true,
+    preview: `
+      <svg width="150" height="90" viewBox="0 0 150 90" aria-hidden="true">
+        <circle cx="48" cy="46" r="34" fill="#1c1917" stroke="#facc15" stroke-width="2"/>
+        <path d="M48 46 L48 12 A34 34 0 0 1 80 56 Z" fill="#ef4444"/>
+        <path d="M48 46 L80 56 A34 34 0 0 1 30 75 Z" fill="#f59e0b"/>
+        <path d="M48 46 L30 75 A34 34 0 0 1 14 44 Z" fill="#22c55e"/>
+        <path d="M48 46 L14 44 A34 34 0 0 1 48 12 Z" fill="#3b82f6"/>
+        <circle cx="48" cy="46" r="7" fill="#0c0a09" stroke="#facc15" stroke-width="2"/>
+        <path d="M48 4 l-5 9 h10 z" fill="#fafaf9"/>
+        <rect x="94" y="18" width="46" height="12" rx="3" fill="#292524"/>
+        <rect x="94" y="36" width="38" height="12" rx="3" fill="#292524"/>
+        <rect x="94" y="54" width="28" height="12" rx="3" fill="#292524"/>
+        <rect x="94" y="18" width="30" height="12" rx="3" fill="#ef4444" opacity=".8"/>
+        <rect x="94" y="36" width="20" height="12" rx="3" fill="#f59e0b" opacity=".8"/>
+        <rect x="94" y="54" width="12" height="12" rx="3" fill="#22c55e" opacity=".8"/>
+      </svg>`,
+  },
+  {
     id: "guess-chatter",
     url: "/games/guess-chatter",
     nameKey: "games.guessChatter.name",

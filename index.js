@@ -5,6 +5,7 @@ const createApp = require("./app");
 const createSessionMiddleware = require("./middleware/session");
 const attachSocketServer = require("./realtime/socketServer");
 const donationMediaManager = require("./realtime/donationMediaManager");
+const auctionManager = require("./realtime/auctionManager");
 const { startProfileCacheRefreshLoop } = require("./twitch/profileCacheScheduler");
 const { startModeratorSyncLoop } = require("./twitch/moderatorSyncScheduler");
 const { startExampleRefreshLoop } = require("./jobs/higherLowerExamples");
@@ -36,6 +37,7 @@ async function main() {
   startMusicRankTrain();
   // Donation media: reconnect every configured channel's platform listeners and reload its queue.
   donationMediaManager.start();
+  auctionManager.start();
 }
 
 main().catch((err) => {

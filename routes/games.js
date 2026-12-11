@@ -100,8 +100,10 @@ router.get("/games", async (req, res, next) => {
     // AND now 404s outright when unbanBureau.enabled is off, so for them it's a card that can only
     // lead to a dead end either way.
     const canModerateSomething = (await channelsWithBureauEnabled(res)).length > 0;
+    // A `requiresOwner` card (the auction) leads to the visitor's own channel only.
+    const ownsChannel = Boolean(res.locals.navMenu && res.locals.navMenu.ownedChannel);
     const visible = gamesCatalog.filter(
-      (g) => !settingsMap.get(g.id)?.hidden && (!g.requiresModerator || canModerateSomething)
+      (g) => !settingsMap.get(g.id)?.hidden && (!g.requiresModerator || canModerateSomething) && (!g.requiresOwner || ownsChannel)
     );
     const byCategory = new Map(categories.map((c) => [String(c._id), []]));
     const uncategorized = [];
@@ -129,6 +131,14 @@ router.get("/games", async (req, res, next) => {
 // route still runs its own requireLevel(2) plus the same unbanBureau.enabled check, so this is a
 // convenience, not the access check - it only exists so a disabled channel doesn't show up as an
 // option to begin with.
+// The auction's catalog card: the auction is per channel (/:channel/auction, routes/auction.js) and
+// only the owner's, so this goes to the visitor's own channel. The channel route runs its own
+// requireLevel(1); this is a shortcut, not the access check.
+router.get("/auction", requireLogin, (req, res) => {
+  const own = res.locals.navMenu && res.locals.navMenu.ownedChannel;
+  res.redirect(own ? `/${own.channelLogin}/auction` : "/games");
+});
+
 router.get("/unban-bureau", requireLogin, async (req, res, next) => {
   try {
     const channels = await channelsWithBureauEnabled(res);

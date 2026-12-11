@@ -37,6 +37,7 @@ router.use("/", require("./variables"));
 router.use("/", require("./longBans"));
 router.use("/", require("./donationMedia"));
 router.use("/", require("./widgets"));
+router.use("/", require("./auction"));
 router.use("/", require("./unbanBureau"));
 router.use("/", require("./news"));
 router.use("/", require("./movies"));
