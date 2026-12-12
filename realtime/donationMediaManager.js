@@ -989,7 +989,7 @@ async function runPanelCommand(session, principal, msg, reply) {
     case "seek":
       return q.seek(Number(msg.time));
     case "replay":
-      return asId(msg.id) && q.replay(msg.id, { next: msg.next === true });
+      return asId(msg.id) && q.replay(msg.id, { next: msg.next === true, resume: msg.resume === true });
     case "remove":
       return asId(msg.id) && q.remove(msg.id, principal.by);
     case "moveTop":

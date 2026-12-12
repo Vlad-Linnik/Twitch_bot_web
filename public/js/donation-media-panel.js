@@ -328,7 +328,7 @@
     const text = t(`log.do.${entry.action}`);
     const parts = [];
     if (entry.action === "cover") parts.push({ none: t("coverNone"), hide: t("coverHide"), blur: t("coverBlur"), image: t("coverImage") }[d.mode] || d.mode);
-    if (entry.action === "seek") parts.push(formatTime(d.time));
+    if (entry.action === "seek" || entry.action === "resumeFrom") parts.push(formatTime(d.time));
     if (Number.isFinite(d.value)) parts.push(`${d.value}%`);
     if (typeof d.on === "boolean") parts.push(d.on ? t("log.on") : t("log.off"));
     if (Number.isFinite(d.place)) parts.push(`${t("log.place")} ${d.place}`);
@@ -447,7 +447,7 @@
     const amount = formatAmount(item.amount);
     if (amount) line.appendChild(el("span", { class: "dm-amount", text: amount }));
     line.appendChild(el("span", { class: `dm-badge p-${item.platform}`, text: platformName(item.platform) }));
-    if (item.replay) line.appendChild(el("span", { class: "dm-badge is-replay", text: t("replay") }));
+    if (item.replay) line.appendChild(el("span", { class: "dm-badge is-replay", text: item.resumeAt > 0 ? t("replayFrom").replace("{time}", formatTime(item.resumeAt)) : t("replay") }));
     return line;
   }
 
@@ -1052,6 +1052,7 @@
         }
       }
       let statusText = t(`status.${item.status}`);
+      if (item.status === "skipped" && item.skippedAt > 0) statusText = `${statusText} ${t("skippedAt").replace("{time}", formatTime(item.skippedAt))}`;
       if (item.status === "error") {
         const why = failureText(item.failure);
         if (why) statusText = `${statusText}: ${why}`;
@@ -1071,6 +1072,10 @@
       if (canControl) {
         actions.appendChild(el("button", { class: "dm-btn is-small", type: "button", text: `↻ ${t("requeue")}`, title: t("requeueHint"), onclick: () => command("replay", { id: item.id }) }));
         actions.appendChild(el("button", { class: "dm-btn is-small", type: "button", text: t("playNext"), title: t("playNextHint"), onclick: () => command("replay", { id: item.id, next: true }) }));
+        if (item.status === "skipped" && item.skippedAt > 0) {
+          const at = formatTime(item.skippedAt);
+          actions.appendChild(el("button", { class: "dm-btn is-small", type: "button", text: t("resumeFrom").replace("{time}", at), title: t("resumeFromHint").replace("{time}", at), onclick: () => command("replay", { id: item.id, next: true, resume: true }) }));
+        }
         for (const b of rateButtons(item)) actions.appendChild(b);
         for (const b of trackButtons(item.videoId)) actions.appendChild(b);
       }
