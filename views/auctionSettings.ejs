@@ -168,11 +168,6 @@
         <input type="checkbox" name="donorChoice" value="1" class="mt-1 accent-amber-500" <%= luck.donorChoice ? 'checked' : '' %> />
         <span><%= t('auction.settings.donorChoice') %><span class="block <%= hintClass %>"><%= t('auction.settings.donorChoiceHint') %></span></span>
       </label>
-      <div>
-        <label class="<%= labelClass %>" for="s-spice"><%= t('auction.settings.spiceCase') %></label>
-        <input id="s-spice" name="spice" type="number" min="0" max="100" step="1" class="<%= numClass %>" value="<%= luck.spice %>" />
-        <p class="<%= hintClass %>"><%= t('auction.settings.spiceHint') %></p>
-      </div>
     </section>
 
     <%# Timer %>

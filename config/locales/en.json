@@ -5413,8 +5413,6 @@
       },
       "donorChoice": "The donor picks the animation",
       "donorChoiceHint": "With a word after the keyword: \"удача пинбол\", \"удача кейс\", \"удача плинко\", \"удача дартс\", \"удача гольф\", \"удача рыбалка\". For the same donor (not anonymous) their darts stay in the board, their fish in the bucket and their plinko balls at the bottom until the auction ends.",
-      "spice": "Spice, %",
-      "spiceHint": "Only for the \"Case\" luck animation: the strip stops on a wrong multiplier and slips onto the rolled one a moment later. Looks only - the roll's outcome is the same.",
       "timer": "Timer",
       "startMin": "Start time, min",
       "maxMin": "Ceiling, min",
@@ -5440,7 +5438,6 @@
       },
       "wheelSurprise": "Wheel surprises, %",
       "tabMain": "General",
-      "spiceCase": "Case spice, %",
       "rte": {
         "size": "Text size",
         "bold": "Bold",
