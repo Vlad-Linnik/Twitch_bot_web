@@ -1,10 +1,11 @@
-// The auction's luck roll as darts: a board of rings, the biggest multiplier the bull in the
-// middle and smaller ones outwards, each ring's area its chance (AuctionLuck.dartRings), a
-// wandering aim, a throw.
+// The auction's luck roll as darts: a board laid out like a real one - 20 sectors, a bull, thin
+// treble and double rings - whose cells each carry a multiplier, the big ones on the thin rings
+// and the bull beside small ones in the singles, each multiplier's total area its chance
+// (AuctionLuck.dartBoard), a wandering aim, a throw.
 //
 // The outcome is the server's (realtime/auctionManager.js) and is fixed before the throw: the
-// point the dart sticks in is inside the rolled multiplier's ring, away from its edges, chosen
-// by the roll's seed. The aim drifts around and settles there; it never decides anything.
+// point the dart sticks in is inside one of the rolled multiplier's cells (picked by area), away
+// from its edges, chosen by the roll's seed. The aim drifts around and settles there; it never decides anything.
 //
 // The same donor's earlier darts of this auction (roll.past, anonymous donors have none) stay
 // stuck in the board where they hit - the point comes from their seed again.
@@ -27,30 +28,54 @@
   const AIM_MS = 2300;
   const FLY_MS = 420;
   const WOBBLE_MS = 600;
+  // Every multiplier on the board has a colour of its own, so the cells of one can be told from
+  // another's at a glance: x0 red and x1 grey as everywhere in the auction, the rest from this
+  // list in rising order (up to 12 outcomes, so ten colours always suffice).
+  const ZERO = "#b91c1c";
+  const ONE = "#64748b";
+  const PALETTE = ["#2563eb", "#0d9488", "#16a34a", "#ca8a04", "#ea580c", "#db2777", "#9333ea", "#0891b2", "#65a30d", "#f59e0b"];
+  function boardColors(board) {
+    const ms = Array.from(new Set(board.cells.map((c) => c.m))).sort((a, b) => a - b);
+    const map = new Map();
+    let next = 0;
+    for (const m of ms) map.set(m, m === 0 ? ZERO : m === 1 ? ONE : PALETTE[next++ % PALETTE.length]);
+    return map;
+  }
   const S = window.AuctionLuckSound;
   const K = window.AuctionLuckKit;
 
-  function hitPoint(rings, m, seed) {
-    const ring = rings.find((x) => x.m === m);
-    if (!ring) return null;
+  function hitPoint(board, m, seed) {
+    const mine = board.cells.filter((c) => c.m === m);
+    if (!mine.length) return null;
     const rnd = window.AuctionLuck.rng(seed);
-    const a = rnd() * Math.PI * 2;
-    // Inside the ring with a margin from both edges (by area, so a wide ring is hit evenly).
-    const pad = Math.min(0.2, (ring.outer - ring.inner) * 0.2);
-    const r0 = ring.inner + (ring.inner > 0 ? pad : 0);
-    const r1 = ring.outer - pad;
+    // A cell by area, so a wide single is hit as often as its size says.
+    let pick = rnd() * mine.reduce((s, c) => s + c.area, 0);
+    let cell = mine[mine.length - 1];
+    for (const c of mine) {
+      pick -= c.area;
+      if (pick <= 0) {
+        cell = c;
+        break;
+      }
+    }
+    // Inside the cell with a margin from every edge (radius by area, so the cell is hit evenly).
+    const span = cell.a1 - cell.a0;
+    const a = cell.a0 + span * (cell.sector < 0 ? rnd() : 0.2 + rnd() * 0.6);
+    const pad = (cell.r1 - cell.r0) * 0.25;
+    const r0 = cell.r0 > 0 ? cell.r0 + pad : 0;
+    const r1 = cell.r1 - pad;
     const r = R * Math.sqrt(r0 * r0 + rnd() * (r1 * r1 - r0 * r0));
-    return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tilt: (rnd() - 0.5) * 0.5, hue: Math.floor(rnd() * 360) };
+    return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tilt: (rnd() - 0.5) * 0.5, hue: Math.floor(rnd() * 360), cell };
   }
 
   function play(stage, roll, opts = {}) {
     S.setMuted(opts.muted && opts.muted());
     const labels = opts.labels || {};
     const odds = roll.odds;
-    const rings = window.AuctionLuck.dartRings(odds);
-    const hit = hitPoint(rings, roll.m, roll.seed || 1) || { x: CX, y: CY, tilt: 0, hue: 30 };
-    const past = (roll.past || []).filter((p) => p.animation === "darts").map((p) => hitPoint(rings, p.m, p.seed)).filter(Boolean);
-    const winRing = rings.find((x) => x.m === roll.m);
+    const board = window.AuctionLuck.dartBoard(odds);
+    const colorOf = boardColors(board);
+    const hit = hitPoint(board, roll.m, roll.seed || 1) || { x: CX, y: CY, tilt: 0, hue: 30, cell: null };
+    const past = (roll.past || []).filter((p) => p.animation === "darts").map((p) => hitPoint(board, p.m, p.seed)).filter(Boolean);
 
     const wrap = document.createElement("div");
     wrap.className = "luck-darts";
@@ -95,70 +120,82 @@
       g.arc(CX, CY, R + 22, 0, Math.PI * 2);
       g.fillStyle = "#111";
       g.fill();
-      // Rings from the outside in, so each inner one paints over the middle of the last.
-      for (let i = rings.length - 1; i >= 0; i--) {
-        const ring = rings[i];
-        const c = K.colors(ring.m);
+      // The cells: exactly the multiplier's own colour everywhere, the bull included. No darker
+      // shade on every other sector, as a real board has: darkened, yellow reads as brown and blue
+      // as navy, i.e. as another multiplier. The wire is what separates the sectors.
+      for (const cell of board.cells) {
+        cellPath(cell);
+        g.fillStyle = colorOf.get(cell.m);
+        g.fill("evenodd");
+      }
+      // The cell the dart is in, lit up (after every fill, so no neighbour paints over its edge).
+      if (highlight && hit.cell) {
+        cellPath(hit.cell);
+        g.fillStyle = "rgba(255,255,255,0.3)";
+        g.fill("evenodd");
+      }
+      // The wire: circles at every band edge and spokes between the sectors.
+      g.strokeStyle = "#d1d5db";
+      g.lineWidth = 1.5;
+      const radii = Array.from(new Set(board.cells.map((c) => c.r1)));
+      for (const r of radii) {
         g.beginPath();
-        g.arc(CX, CY, ring.outer * R, 0, Math.PI * 2);
-        g.fillStyle = i % 2 ? shade(c.fill) : c.fill;
-        g.fill();
-        if (highlight && ring === winRing) {
-          g.beginPath();
-          g.arc(CX, CY, ring.outer * R, 0, Math.PI * 2);
-          if (ring.inner > 0) g.arc(CX, CY, ring.inner * R, 0, Math.PI * 2, true);
-          g.fillStyle = "rgba(253,224,71,0.3)";
-          g.fill("evenodd");
-        }
-        g.strokeStyle = "#d1d5db";
-        g.lineWidth = 2;
-        g.beginPath();
-        g.arc(CX, CY, ring.outer * R, 0, Math.PI * 2);
+        g.arc(CX, CY, r * R, 0, Math.PI * 2);
         g.stroke();
       }
-      // Each ring's multiplier, in the middle of its width: in four places on a wide ring, once at
-      // the top on a narrow one, in the centre for the bull.
+      const spokeFrom = Math.min(...board.cells.filter((c) => c.sector >= 0).map((c) => c.r0));
+      for (const cell of board.cells) {
+        if (cell.sector < 0 || cell.r0 !== spokeFrom) continue;
+        g.beginPath();
+        g.moveTo(CX + Math.cos(cell.a0) * spokeFrom * R, CY + Math.sin(cell.a0) * spokeFrom * R);
+        g.lineTo(CX + Math.cos(cell.a0) * R, CY + Math.sin(cell.a0) * R);
+        g.stroke();
+      }
+      // Each cell's multiplier at its middle, sized to the cell; the bull's in the centre.
       g.textAlign = "center";
       g.textBaseline = "middle";
-      rings.forEach((ring) => {
-        const c = K.colors(ring.m);
-        const width = (ring.outer - ring.inner) * R;
-        const size = Math.round(Math.max(11, Math.min(30, width * 0.55)));
+      for (const cell of board.cells) {
+        const thick = (cell.r1 - cell.r0) * R;
+        const label = `×${cell.m}`;
+        let x = CX;
+        let y = CY;
+        let size;
+        if (cell.kind === "bull") {
+          if (board.cells.some((o) => o.kind === "outerBull" && o.m === cell.m)) continue; // said once, on the outer bull
+          size = 9;
+        } else if (cell.kind === "outerBull") {
+          size = 12;
+          const same = board.cells.some((o) => o.kind === "bull" && o.m === cell.m);
+          if (!same) y = CY - ((cell.r0 + cell.r1) / 2) * R;
+        } else {
+          const mid = (cell.a0 + cell.a1) / 2;
+          const r = ((cell.r0 + cell.r1) / 2) * R;
+          const arc = (cell.a1 - cell.a0) * r;
+          x = CX + Math.cos(mid) * r;
+          y = CY + Math.sin(mid) * r;
+          size = Math.round(Math.max(9, Math.min(18, thick * 0.7, (arc / Math.max(2, label.length)) * 1.6)));
+        }
         g.font = `900 ${size}px system-ui, sans-serif`;
-        g.fillStyle = c.text;
-        g.strokeStyle = "rgba(0,0,0,0.55)";
+        g.fillStyle = "#fff";
+        g.strokeStyle = "rgba(0,0,0,0.6)";
         g.lineWidth = 3;
-        const label = `×${ring.m}`;
-        if (ring.inner === 0) {
-          g.strokeText(label, CX, CY);
-          g.fillText(label, CX, CY);
-          return;
-        }
-        const r = ((ring.inner + ring.outer) / 2) * R;
-        const spots = width > 22 ? [-Math.PI / 2, 0, Math.PI / 2, Math.PI] : [-Math.PI / 2];
-        for (const a of spots) {
-          g.strokeText(label, CX + Math.cos(a) * r, CY + Math.sin(a) * r);
-          g.fillText(label, CX + Math.cos(a) * r, CY + Math.sin(a) * r);
-        }
-      });
-      // Wire spokes, as on a real board (decoration).
-      g.strokeStyle = "rgba(209,213,219,0.35)";
-      g.lineWidth = 1;
-      for (let k = 0; k < 20; k++) {
-        const a = (k / 20) * Math.PI * 2 + Math.PI / 20;
-        g.beginPath();
-        g.moveTo(CX + Math.cos(a) * rings[0].outer * R, CY + Math.sin(a) * rings[0].outer * R);
-        g.lineTo(CX + Math.cos(a) * R, CY + Math.sin(a) * R);
-        g.stroke();
+        g.strokeText(label, x, y);
+        g.fillText(label, x, y);
       }
       past.forEach((p) => drawDart(p.x, p.y, 1, p.tilt, 0, true, p.hue));
       g.restore();
     }
 
-    function shade(hex) {
-      const n = parseInt(hex.slice(1), 16);
-      const f = (v) => Math.max(0, Math.round(v * 0.72));
-      return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+    function cellPath(cell) {
+      g.beginPath();
+      if (cell.sector < 0) {
+        g.arc(CX, CY, cell.r1 * R, 0, Math.PI * 2);
+        if (cell.r0 > 0) g.arc(CX, CY, cell.r0 * R, 0, Math.PI * 2, true);
+        return;
+      }
+      g.arc(CX, CY, cell.r1 * R, cell.a0, cell.a1);
+      g.arc(CX, CY, cell.r0 * R, cell.a1, cell.a0, true);
+      g.closePath();
     }
 
     // A dart: the tip at (x, y), the barrel and flights behind it. Stuck in the board it points
