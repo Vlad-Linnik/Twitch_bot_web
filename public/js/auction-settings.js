@@ -382,3 +382,17 @@
     }).observe(box);
   });
 })();
+
+// "Test sound": a short phrase through the same voices the luck animations use, at the auction's
+// volume - the previews above are muted, so this is the one place on the page that makes a sound.
+(function () {
+  "use strict";
+  const btn = document.querySelector("[data-sound-test]");
+  const S = window.AuctionLuckSound;
+  if (!btn || !S) return;
+  btn.addEventListener("click", async () => {
+    await S.unlock();
+    S.setMuted(false);
+    S.verdict(4);
+  });
+})();

@@ -15,7 +15,13 @@
       <button type="button" role="tab" class="auction-tab" data-tab="lots" aria-selected="true"><%= t('auction.tabs.lots') %></button>
       <button type="button" role="tab" class="auction-tab" data-tab="wheel" aria-selected="false"><%= t('auction.tabs.wheel') %></button>
     </nav>
-    <a href="/<%= channel.channelLogin %>/auction/settings" class="ml-auto text-sm text-neutral-400 hover:text-amber-300">⚙ <%= t('auction.settingsLink') %></a>
+    <%# One volume for every sound of the auction (public/js/auction-volume.js). %>
+    <label class="ml-auto flex items-center gap-2 text-sm text-neutral-400" title="<%= t('auction.volumeHint') %>">
+      <span aria-hidden="true">🔊</span>
+      <input type="range" min="0" max="100" step="1" value="80" data-auction-volume aria-label="<%= t('auction.volumeHint') %>" class="w-28 accent-amber-400 cursor-pointer" />
+      <span class="w-10 text-xs tabular-nums" data-auction-volume-value></span>
+    </label>
+    <a href="/<%= channel.channelLogin %>/auction/settings" class="text-sm text-neutral-400 hover:text-amber-300">⚙ <%= t('auction.settingsLink') %></a>
   </div>
 
   <div class="grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_24rem] items-start">
@@ -153,7 +159,10 @@
   <%# The luck roll %>
   <div class="auction-luck" data-luck hidden>
     <div class="auction-luck-top">
-      <button type="button" class="auction-btn auction-btn-ghost text-xs" data-luck-sound></button>
+      <div class="flex items-center gap-2">
+        <button type="button" class="auction-btn auction-btn-ghost text-xs" data-luck-sound></button>
+        <input type="range" min="0" max="100" step="1" value="80" data-auction-volume aria-label="<%= t('auction.volumeHint') %>" class="w-24 accent-amber-400 cursor-pointer" />
+      </div>
       <div class="text-center min-w-0">
         <div class="auction-luck-title" data-luck-title></div>
         <div class="text-sm text-neutral-400 truncate" data-luck-message></div>
@@ -197,7 +206,7 @@
   }) %></script>
 </main>
 
-<script src="<%= asset('/js/games/gameVolume.js') %>"></script>
+<script src="<%= asset('/js/auction-volume.js') %>"></script>
 <script src="<%= asset('/js/shared/wheel-math.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>

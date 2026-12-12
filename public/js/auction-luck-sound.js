@@ -6,9 +6,14 @@
 // whether sound is still waiting for that click, so the page can say so.
 //
 // Every voice goes through one compressor, so a burst of pinball hits does not clip. Volume is the
-// site's shared game volume (window.gameVolume) when the page has it.
+// auction's own (window.auctionVolume, auction-volume.js), the games' shared one only on a page
+// without it.
 //
-// window.AuctionLuckSound: { unlock, blocked, setMuted, tone, noise, sweep, chord, loop, verdict }
+// window.AuctionLuckSound: { unlock, blocked, setMuted, tone, noise, sweep, chord, loop, verdict, raw }
+//
+// raw() is for an animation that builds its own voices (golf): { c, out, noise } - the context, the
+// node to connect to (volume and compressor after it) and a second of white noise - or null while
+// silent, so a muted or locked page builds nothing.
 (function () {
   "use strict";
   let ctx = null;
@@ -18,6 +23,7 @@
 
   function volume() {
     try {
+      if (window.auctionVolume) return window.auctionVolume.get();
       return window.gameVolume ? window.gameVolume.get() : 0.6;
     } catch (_) {
       return 0.6;
@@ -172,6 +178,11 @@
     noise(1600, { filter: "highpass", freq: 5000, gain: 0.06, delay: 500 });
   }
 
+  function raw() {
+    const c = voice();
+    return c ? { c, out: master, noise: noiseBuf } : null;
+  }
+
   function unlock() {
     const c = context();
     if (c && c.state === "suspended") return c.resume().catch(() => {});
@@ -191,5 +202,6 @@
     chord,
     loop,
     verdict,
+    raw,
   };
 })();

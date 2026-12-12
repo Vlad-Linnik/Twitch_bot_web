@@ -33,7 +33,7 @@
 
   function tone(freq, ms, gain = 0.06, type = "square") {
     try {
-      const vol = window.gameVolume ? window.gameVolume.get() : 0.5;
+      const vol = window.auctionVolume ? window.auctionVolume.get() : window.gameVolume ? window.gameVolume.get() : 0.5;
       if (!(vol > 0)) return;
       const ctx = tone.ctx || (tone.ctx = new (window.AudioContext || window.webkitAudioContext)());
       const o = ctx.createOscillator();

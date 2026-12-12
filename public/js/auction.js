@@ -1095,6 +1095,13 @@
     if (!muted() && Sound && Sound.blocked()) btn.textContent = `🔇 ${L.luck.soundBlocked}`;
     else btn.textContent = muted() ? `🔇 ${L.luck.sound}` : `🔊 ${L.luck.sound}`;
   }
+  // Turning the volume up is asking for sound: it lifts the mute too.
+  if (window.auctionVolume) {
+    window.auctionVolume.onChange((v) => {
+      if (v > 0 && muted()) savePrefs({ luckMuted: false });
+      if (!luckEl.hidden) renderSound();
+    });
+  }
   if (Sound) {
     const unlock = () => Sound.unlock().then(() => !luckEl.hidden && renderSound());
     document.addEventListener("pointerdown", unlock, { capture: true });

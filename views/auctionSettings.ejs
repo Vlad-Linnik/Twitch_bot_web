@@ -143,6 +143,17 @@
         </div>
         <p class="<%= hintClass %>"><%= t('auction.settings.animationsHint') %></p>
       </div>
+      <%# The auction's volume: kept in the browser (public/js/auction-volume.js), not posted. %>
+      <div>
+        <span class="<%= labelClass %>"><%= t('auction.settings.soundTitle') %></span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span aria-hidden="true">🔊</span>
+          <input type="range" min="0" max="100" step="1" value="80" data-auction-volume aria-label="<%= t('auction.volumeHint') %>" class="w-48 accent-amber-400 cursor-pointer" />
+          <span class="w-10 text-sm text-neutral-300 tabular-nums" data-auction-volume-value></span>
+          <button type="button" class="px-3 py-1.5 rounded-md border border-neutral-700 hover:border-neutral-500 text-neutral-300 text-sm" data-sound-test><%= t('auction.settings.soundTest') %></button>
+        </div>
+        <p class="<%= hintClass %>"><%= t('auction.settings.soundHint') %></p>
+      </div>
       <label class="flex items-start gap-3 text-sm text-neutral-200">
         <input type="checkbox" name="donorChoice" value="1" class="mt-1 accent-amber-500" <%= luck.donorChoice ? 'checked' : '' %> />
         <span><%= t('auction.settings.donorChoice') %><span class="block <%= hintClass %>"><%= t('auction.settings.donorChoiceHint') %></span></span>
@@ -212,6 +223,7 @@
   </form>
 </main>
 
+<script src="<%= asset('/js/auction-volume.js') %>"></script>
 <script type="application/json" id="auction-luck-labels"><%- safeJson(t('auction.luck')) %></script>
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>
