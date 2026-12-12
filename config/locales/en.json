@@ -5321,7 +5321,7 @@
       "burnedTotal": "Burned",
       "sound": "Sound",
       "soundBlocked": "Sound: click the page",
-      "pinball": {"launch": "Launch!", "lanes": "All lanes!", "targets": "Targets down!", "saved": "Ball saved", "bonus": "Bonus"},
+      "pinball": {"launch": "Launch!", "lanes": "All lanes!", "saved": "Ball saved", "bonus": "Bonus", "ramp": "Ramp!", "boost": "Boost!", "lanesSign": "LANES", "rampSign": "RAMP", "boostSign": "BOOST"},
       "plinkoPast": "This donor's balls at the bottom: {{n}}",
       "dartsPast": "This donor's darts in the board: {{n}}",
       "aiming": "Taking aim…",

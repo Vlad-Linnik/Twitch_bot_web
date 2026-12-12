@@ -3705,7 +3705,7 @@ html.js [data-quiz-rest] {
 .luck-cell-win { transform: scale(1.12); outline: 3px solid #facc15; box-shadow: 0 0 40px rgb(250 204 21 / .6); transition: transform 300ms cubic-bezier(.3, 1.6, .5, 1); }
 
 .luck-pinball { display: flex; gap: 1rem; align-items: center; height: min(66vh, 38rem); }
-.luck-pinball-table { height: 100%; aspect-ratio: 420 / 680; border-radius: 1rem; box-shadow: 0 20px 50px rgb(0 0 0 / .7), inset 0 0 0 3px #3b2d6b; }
+.luck-pinball-table { height: 100%; aspect-ratio: 480 / 640; border-radius: 1rem; box-shadow: 0 20px 50px rgb(0 0 0 / .7); }
 .luck-pinball-side { width: 13rem; display: flex; flex-direction: column; gap: .6rem; }
 .luck-pinball-score { display: flex; flex-direction: column; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .25) 0 1px, transparent 1px 3px), #120a02; border: 2px solid #3a2a12; border-radius: .6rem; padding: .6rem .8rem; position: relative; box-shadow: inset 0 0 18px rgb(0 0 0 / .8); }
 .luck-pinball-ticker { min-height: 1.1rem; font-style: normal; font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fb923c; text-shadow: 0 0 8px rgb(251 146 60 / .8); }
