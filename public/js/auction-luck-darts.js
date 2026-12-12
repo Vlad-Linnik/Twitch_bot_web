@@ -28,6 +28,9 @@
   const AIM_MS = 2300;
   const FLY_MS = 420;
   const WOBBLE_MS = 600;
+  const ARC = 70; // how high the flight bows above the straight line, px
+  // Where the hand is when it lets go, for a dart whose throw was not seen (an old one, a skip).
+  const HAND = { x: THROWER.x + 60, y: THROWER.y - 180 };
   // Every multiplier on the board has a colour of its own, so the cells of one can be told from
   // another's at a glance: x0 red and x1 grey as everywhere in the auction, the rest from this
   // list in rising order (up to 12 outcomes, so ten colours always suffice).
@@ -74,6 +77,15 @@
     const odds = roll.odds;
     const board = window.AuctionLuck.dartBoard(odds);
     const colorOf = boardColors(board);
+    // A stuck dart keeps the direction it flew in: the tail points back along the flight's last
+    // stretch, i.e. towards the thrower and, the arc coming down, a little up. The flight is
+    // x = from + dx*u^2, y = from + dy*u^2 - sin(u*PI)*ARC, so at u = 1 it moves along
+    // (2dx, 2dy + PI*ARC). The seed's tilt only nudges it, as real darts never land quite alike.
+    function stuckAngle(p, from) {
+      const f = from || HAND;
+      return Math.atan2(2 * (p.y - f.y) + Math.PI * ARC, 2 * (p.x - f.x)) + Math.PI + (p.tilt || 0) * 0.3;
+    }
+
     const hit = hitPoint(board, roll.m, roll.seed || 1) || { x: CX, y: CY, tilt: 0, hue: 30, cell: null };
     const past = (roll.past || []).filter((p) => p.animation === "darts").map((p) => hitPoint(board, p.m, p.seed)).filter(Boolean);
 
@@ -182,7 +194,7 @@
         g.strokeText(label, x, y);
         g.fillText(label, x, y);
       }
-      past.forEach((p) => drawDart(p.x, p.y, 1, p.tilt, 0, true, p.hue));
+      past.forEach((p) => drawDart(p.x, p.y, 1, true, p.hue, stuckAngle(p, null)));
       g.restore();
     }
 
@@ -198,16 +210,21 @@
       g.closePath();
     }
 
-    // A dart: the tip at (x, y), the barrel and flights behind it. Stuck in the board it points
-    // out towards the viewer (up and to the right); `rot` overrides that for a dart in the hand or
-    // in the air, `scale` > 1 while it is still close.
-    function drawDart(x, y, scale, tilt, wobble, old, hue, rot) {
+    // A dart: the tip at (x, y), the barrel and flights behind it, turned by `rot` (0 = the tail
+    // to the right of the tip); `scale` > 1 while it is still close.
+    function drawDart(x, y, scale, old, hue, rot) {
       g.save();
       g.translate(x, y);
-      g.rotate(rot == null ? -0.75 + tilt + wobble : rot);
+      // The shadow falls down and to the right on the screen whichever way the dart points.
+      g.save();
+      g.translate(3, 5);
+      g.rotate(rot);
       g.scale(scale, scale);
       g.fillStyle = "rgba(0,0,0,0.35)";
-      g.fillRect(4, 2, 46, 4);
+      g.fillRect(4, -2, 46, 4);
+      g.restore();
+      g.rotate(rot);
+      g.scale(scale, scale);
       g.fillStyle = "#9ca3af";
       g.fillRect(0, -1, 12, 2);
       const barrel = g.createLinearGradient(0, -4, 0, 4);
@@ -244,7 +261,7 @@
       if (holding) {
         // Held between the fingers, tip towards the aim.
         const a = Math.atan2(holding.y - body.handR.y, holding.x - body.handR.x);
-        drawDart(body.handR.x + Math.cos(a) * 16, body.handR.y + Math.sin(a) * 16, 0.75, 0, 0, false, hit.hue, a + Math.PI);
+        drawDart(body.handR.x + Math.cos(a) * 16, body.handR.y + Math.sin(a) * 16, 0.75, false, hit.hue, a + Math.PI);
       }
       K.nameTag(g, opts.donor, body.head.x, body.headTop.y - 6);
       return body;
@@ -299,15 +316,15 @@
           const u = Math.min(1, t / FLY_MS);
           const e = K.ease.in(u);
           // From the thrower's hand along a low arc into the board, the tip leading.
-          const from = release || { x: THROWER.x + 60, y: THROWER.y - 180 };
+          const from = release || HAND;
           const x = from.x + (hit.x - from.x) * e;
-          const y = from.y + (hit.y - from.y) * e - Math.sin(u * Math.PI) * 70;
+          const y = from.y + (hit.y - from.y) * e - Math.sin(u * Math.PI) * ARC;
           // Pointing along its own path: the direction of the last step.
           const heading = prevPos ? Math.atan2(y - prevPos.y, x - prevPos.x) : Math.atan2(hit.y - from.y, hit.x - from.x);
           prevPos = { x, y };
           drawBoard(now, false);
           drawThrower(t / ARM_MS, now, null);
-          drawDart(x, y, 1 + (1 - e) * 0.4, 0, 0, false, hit.hue, heading + Math.PI);
+          drawDart(x, y, 1 + (1 - e) * 0.4, false, hit.hue, heading + Math.PI);
           if (u >= 1) {
             state = "stuck";
             thud();
@@ -318,7 +335,7 @@
         const w = Math.max(0, 1 - (t - FLY_MS) / WOBBLE_MS);
         drawBoard(now, true);
         drawThrower(1, now, null);
-        drawDart(hit.x, hit.y, 1, hit.tilt, Math.sin((t - FLY_MS) / 18) * 0.12 * w, false, hit.hue);
+        drawDart(hit.x, hit.y, 1, false, hit.hue, stuckAngle(hit, release) + Math.sin((t - FLY_MS) / 18) * 0.12 * w);
         return t > FLY_MS + WOBBLE_MS + 500;
       },
       end() {
@@ -327,7 +344,7 @@
         shake = 0;
         drawBoard(performance.now(), true);
         drawThrower(1, performance.now(), null);
-        drawDart(hit.x, hit.y, 1, hit.tilt, 0, false, hit.hue);
+        drawDart(hit.x, hit.y, 1, false, hit.hue, stuckAngle(hit, release));
       },
     });
     return run;
