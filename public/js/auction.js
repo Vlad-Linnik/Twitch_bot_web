@@ -1087,8 +1087,18 @@
   const tally = { won: 0, burned: 0 };
   const muted = () => prefs().luckMuted === true;
 
+  const Sound = window.AuctionLuckSound;
   function renderSound() {
-    $("[data-luck-sound]").textContent = muted() ? `🔇 ${L.luck.sound}` : `🔊 ${L.luck.sound}`;
+    const btn = $("[data-luck-sound]");
+    if (Sound) Sound.setMuted(muted());
+    // A browser starts sound only after a click on the page: until then the button says so.
+    if (!muted() && Sound && Sound.blocked()) btn.textContent = `🔇 ${L.luck.soundBlocked}`;
+    else btn.textContent = muted() ? `🔇 ${L.luck.sound}` : `🔊 ${L.luck.sound}`;
+  }
+  if (Sound) {
+    const unlock = () => Sound.unlock().then(() => !luckEl.hidden && renderSound());
+    document.addEventListener("pointerdown", unlock, { capture: true });
+    document.addEventListener("keydown", unlock, { capture: true });
   }
 
   function showLuck(msg) {
@@ -1104,8 +1114,17 @@
     renderSound();
     const stage = $("[data-luck-stage]");
     if (!play) return revealLuck(roll);
-    luckRun = play(stage, roll, { labels: L.luck, muted });
-    luckRun.done.then(() => revealLuck(roll));
+    const run = play(stage, roll, { labels: L.luck, muted, donor: msg.donor || L.donations.manual });
+    luckRun = run;
+    // A roll cut short by the next one still counts, but only the one on screen shows its verdict.
+    run.done.then(() => (luckRun === run ? revealLuck(roll) : countLuck(roll)));
+  }
+
+  function countLuck(roll) {
+    if (roll.m === 0) tally.burned += roll.before;
+    else if (roll.m > 1) tally.won += roll.after - roll.before;
+    $("[data-luck-won]").textContent = money(tally.won);
+    $("[data-luck-burned]").textContent = money(tally.burned);
   }
 
   function revealLuck(roll) {
@@ -1116,11 +1135,9 @@
     verdict.textContent = m === 0 ? L.luck.burned : m === 1 ? L.luck.same : m >= 8 ? L.luck.jackpot : L.luck.win;
     verdict.className = `auction-luck-verdict ${m === 0 ? "is-burned" : m === 1 ? "is-same" : "is-win"}`;
     $("[data-luck-sum]").textContent = `${money(roll.before)} → ${money(roll.after)}  (×${m})`;
+    if (Sound) Sound.verdict(m);
     $("[data-luck-result]").hidden = false;
-    if (m === 0) tally.burned += roll.before;
-    else if (m > 1) tally.won += roll.after - roll.before;
-    $("[data-luck-won]").textContent = money(tally.won);
-    $("[data-luck-burned]").textContent = money(tally.burned);
+    countLuck(roll);
   }
 
   $("[data-luck-skip]").addEventListener("click", () => luckRun && luckRun.skip());
@@ -1128,8 +1145,11 @@
     luckEl.hidden = true;
     $("[data-luck-stage]").replaceChildren();
   });
-  $("[data-luck-sound]").addEventListener("click", () => {
-    savePrefs({ luckMuted: !muted() });
+  $("[data-luck-sound]").addEventListener("click", async () => {
+    // The click that unlocks sound is not also a click to mute it.
+    const wasBlocked = Sound && Sound.blocked() && !muted();
+    if (Sound) await Sound.unlock();
+    if (!wasBlocked) savePrefs({ luckMuted: !muted() });
     renderSound();
   });
   document.addEventListener("keydown", (e) => {

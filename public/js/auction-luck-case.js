@@ -6,29 +6,18 @@
 // "Spice" (roll.fake): the strip first stops on a wrong card right beside the real one, holds for
 // a moment, and creeps over the edge onto the real one. Looks only - the result was fixed before.
 //
-// window.AuctionLuckAnimations.case(stage, roll, { sound }) -> { done: Promise, skip() }
+// Sound (public/js/auction-luck-sound.js): a whoosh as the strip starts, a click per card under the
+// marker - louder and higher while it is fast - and a knock when spice tips it over the edge. The
+// ending (win, burned) is the page's, the same for every animation.
+//
+// window.AuctionLuckAnimations.case(stage, roll, { labels, muted }) -> { done: Promise, skip() }
 (function () {
   "use strict";
   const CELLS = 64;
   const TARGET = 54;
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  function tone(freq, ms, type = "triangle", gain = 0.05) {
-    try {
-      const vol = window.gameVolume ? window.gameVolume.get() : 0.5;
-      if (!(vol > 0) || tone.muted) return;
-      const ctx = tone.ctx || (tone.ctx = new (window.AudioContext || window.webkitAudioContext)());
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = type;
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(gain * vol, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + ms / 1000);
-      o.connect(g).connect(ctx.destination);
-      o.start();
-      o.stop(ctx.currentTime + ms / 1000 + 0.02);
-    } catch (_) {}
-  }
+  const S = window.AuctionLuckSound;
 
   function cellClass(m) {
     if (m === 0) return "luck-cell luck-cell-zero";
@@ -50,7 +39,7 @@
   }
 
   function play(stage, roll, opts = {}) {
-    tone.muted = opts.muted && opts.muted();
+    S.setMuted(opts.muted && opts.muted());
     const odds = roll.odds;
     const real = odds[roll.index].m;
     const fake = Number.isInteger(roll.fake) && odds[roll.fake] ? odds[roll.fake].m : null;
@@ -109,22 +98,31 @@
       setX(centerOffset(realIndex));
       cells[realIndex].classList.add("luck-cell-win");
       caption.textContent = "";
-      tone(real === 0 ? 180 : 880, real === 0 ? 400 : 260, real === 0 ? "sawtooth" : "triangle", 0.08);
+      S.noise(120, { filter: "lowpass", freq: 900, gain: 0.35 });
       resolve();
     }
 
     function animate(from, to, ms, ease, then) {
       const t0 = performance.now();
       let lastCell = -1;
+      let lastX = from;
+      let lastT = t0;
       const w = cellWidth();
       function step(now) {
         const t = Math.min(1, (now - t0) / ms);
         const x = from + (to - from) * ease(t);
+        // Cells per second: the click is a ratchet tooth - high and sharp at speed, a dull tick
+        // as the strip creeps.
+        const speed = Math.abs(x - lastX) / Math.max(1, now - lastT) * 1000 / w;
+        lastX = x;
+        lastT = now;
         setX(x);
         const cell = Math.floor((x + wrap.clientWidth / 2) / w);
         if (cell !== lastCell) {
           lastCell = cell;
-          tone(1200 + (cell % 2) * 120, 30, "square", 0.025);
+          const fast = Math.min(1, speed / 25);
+          S.noise(28, { filter: "bandpass", freq: 1800 + fast * 2200, q: 4, gain: 0.18 + fast * 0.12 });
+          S.tone(700 + fast * 600, 35, { type: "square", gain: 0.03 + fast * 0.02 });
         }
         if (t < 1) raf = requestAnimationFrame(step);
         else then();
@@ -140,9 +138,12 @@
       const from = centerOffset(4);
       const to = centerOffset(firstStop, within);
       setX(from);
+      S.sweep(180, 900, 500, { type: "sine", gain: 0.06 });
+      S.noise(500, { filter: "bandpass", freq: 600, slide: 3000, q: 1.5, gain: 0.12 });
       animate(from, to, 6200, (t) => 1 - Math.pow(1 - t, 4), () => {
         if (fake === null) return finish();
         timers.push(setTimeout(() => {
+          S.noise(90, { filter: "lowpass", freq: 500, gain: 0.4 });
           animate(to, centerOffset(realIndex, 0.12 + Math.random() * 0.2), 900, (t) => t * t * (3 - 2 * t), finish);
         }, 900));
       });

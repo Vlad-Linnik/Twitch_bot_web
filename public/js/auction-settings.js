@@ -1,5 +1,6 @@
 // The auction settings page (views/auctionSettings.ejs): the odds rows - add, remove, live shares,
-// the coloured bar and the RTL, computed by the same AuctionLuck the server rolls with.
+// the coloured bar (its boundaries can be dragged) and the RTL, computed by the same AuctionLuck
+// the server rolls with.
 (function () {
   "use strict";
   const form = document.querySelector("[data-auction-settings]");
@@ -25,6 +26,12 @@
     }));
   }
 
+  // The bar is rebuilt only when the set of outcomes it shows changes; otherwise its segments and
+  // handles are resized in place, so a drag in progress keeps its handle under the pointer.
+  let shownKey = "";
+  let segs = [];
+  let handles = [];
+
   function update() {
     const rows = readOdds();
     const odds = rows.map((r) => ({ m: Number.isFinite(r.m) ? r.m : 0, w: Number.isFinite(r.w) && r.w > 0 ? r.w : 0 }));
@@ -32,20 +39,98 @@
     rows.forEach((r, i) => {
       r.row.querySelector("[data-odds-share]").textContent = `${(shares[i] * 100).toFixed(1)}%`;
     });
-    bar.replaceChildren();
-    odds.forEach((o, i) => {
-      if (!(shares[i] > 0)) return;
-      const seg = document.createElement("div");
-      seg.style.width = `${shares[i] * 100}%`;
-      seg.style.background = colorOf(o.m);
-      seg.className = "grid place-items-center text-[11px] font-bold text-white/90 border-r border-neutral-950/60 overflow-hidden";
-      seg.textContent = `×${o.m}`;
-      bar.appendChild(seg);
+    const visible = odds.map((o, i) => i).filter((i) => shares[i] > 0);
+    const key = visible.map((i) => `${i}:${odds[i].m}`).join(",");
+    if (key !== shownKey) {
+      shownKey = key;
+      bar.replaceChildren();
+      segs = visible.map((i) => {
+        const seg = document.createElement("div");
+        seg.style.background = colorOf(odds[i].m);
+        seg.className = "grid place-items-center text-[11px] font-bold text-white/90 border-r border-neutral-950/60 overflow-hidden";
+        seg.textContent = `×${odds[i].m}`;
+        bar.appendChild(seg);
+        return seg;
+      });
+      handles = visible.slice(0, -1).map((i, k) => {
+        const h = document.createElement("div");
+        h.className = "auction-odds-handle";
+        h.tabIndex = 0;
+        h.setAttribute("role", "separator");
+        h.setAttribute("aria-orientation", "vertical");
+        h.dataset.a = String(i);
+        h.dataset.b = String(visible[k + 1]);
+        bar.appendChild(h);
+        return h;
+      });
+    }
+    let acc = 0;
+    visible.forEach((i, k) => {
+      segs[k].style.width = `${shares[i] * 100}%`;
+      acc += shares[i];
+      if (handles[k]) {
+        handles[k].style.left = `${acc * 100}%`;
+        handles[k].setAttribute("aria-label", `×${odds[i].m} / ×${odds[visible[k + 1]].m}`);
+      }
     });
     const rtl = L.rtl(odds);
     rtlOut.textContent = rtl.toFixed(2).replace(".", ",");
     rtlHint.textContent = rtlHint.dataset.template.replace("{{sum}}", String(Math.round(rtl * 100)));
   }
+
+  // Dragging a boundary of the bar moves weight between the two outcomes on either side of it; the
+  // sum of all weights stays as it was, so every other share stays put too. Neither side goes
+  // below a tenth of a percent of the sum - a segment dragged to nothing could not be grabbed back.
+  const round1 = (x) => Math.round(x * 10) / 10;
+  function setWeights(a, b, wa) {
+    const rows = readOdds();
+    const w = rows.map((r) => (Number.isFinite(r.w) && r.w > 0 ? r.w : 0));
+    const total = w.reduce((s, x) => s + x, 0);
+    const pair = w[a] + w[b];
+    const min = Math.max(0.1, round1(total * 0.001));
+    const next = Math.min(pair - min, Math.max(min, round1(wa)));
+    rows[a].row.querySelector('[name="oddsW"]').value = String(round1(next));
+    rows[b].row.querySelector('[name="oddsW"]').value = String(round1(pair - next));
+    update();
+  }
+
+  let drag = null;
+  bar.addEventListener("pointerdown", (e) => {
+    const h = e.target.closest(".auction-odds-handle");
+    if (!h) return;
+    e.preventDefault();
+    h.setPointerCapture(e.pointerId);
+    h.classList.add("is-dragging");
+    drag = { h, a: Number(h.dataset.a), b: Number(h.dataset.b) };
+  });
+  bar.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const rect = bar.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const w = readOdds().map((r) => (Number.isFinite(r.w) && r.w > 0 ? r.w : 0));
+    const total = w.reduce((s, x) => s + x, 0);
+    const before = w.slice(0, drag.a).reduce((s, x) => s + x, 0);
+    setWeights(drag.a, drag.b, f * total - before);
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    drag.h.classList.remove("is-dragging");
+    drag = null;
+  };
+  bar.addEventListener("pointerup", endDrag);
+  bar.addEventListener("pointercancel", endDrag);
+  // Arrow keys move a focused boundary by half a percent of the sum.
+  bar.addEventListener("keydown", (e) => {
+    const h = e.target.closest(".auction-odds-handle");
+    if (!h || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    const a = Number(h.dataset.a);
+    const w = readOdds().map((r) => (Number.isFinite(r.w) && r.w > 0 ? r.w : 0));
+    const step = w.reduce((s, x) => s + x, 0) * 0.005 * (e.shiftKey ? 4 : 1);
+    setWeights(a, Number(h.dataset.b), w[a] + (e.key === "ArrowRight" ? step : -step));
+    const again = bar.querySelector(`.auction-odds-handle[data-a="${a}"]`);
+    if (again) again.focus();
+  });
 
   list.addEventListener("input", update);
   list.addEventListener("click", (e) => {
@@ -215,4 +300,85 @@
   area.addEventListener("input", sync);
   area.closest("form").addEventListener("submit", sync);
   sync();
+})();
+
+// The roll animations as cards: a highlighted card is a ticked one, and each card plays its real
+// animation (the same files the auction page uses), small and muted, over and over on a demo roll
+// from the odds in the form - and, for the three that keep a donor's earlier rolls, with a couple
+// of those. Only cards on screen play.
+(function () {
+  "use strict";
+  const grid = document.querySelector("[data-anim-cards]");
+  const L = window.AuctionLuck;
+  const A = window.AuctionLuckAnimations;
+  if (!grid || !L || !A) return;
+  let labels = {};
+  try {
+    labels = JSON.parse(document.getElementById("auction-luck-labels").textContent);
+  } catch (_) {}
+  const STAGE_W = 960;
+  const STAGE_H = 620;
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function formOdds() {
+    const odds = [...document.querySelectorAll("[data-odds-row]")].map((row) => ({
+      m: Number(row.querySelector('[name="oddsM"]').value),
+      w: Number(String(row.querySelector('[name="oddsW"]').value).replace(",", ".")),
+    }));
+    return L.normalizeOdds(odds);
+  }
+
+  function demoRoll(key) {
+    const odds = formOdds();
+    const index = Math.max(0, L.pick(odds, Math.random()));
+    const seed = () => 1 + Math.floor(Math.random() * 2147483646);
+    const past = [];
+    if (key === "darts" || key === "fishing" || key === "plinko") {
+      for (let i = 0; i < 2; i++) past.push({ animation: key, m: odds[Math.max(0, L.pick(odds, Math.random()))].m, seed: seed() });
+    }
+    return { odds, index, m: odds[index].m, before: 100, after: L.apply(100, odds[index].m), seed: seed(), past, animation: key };
+  }
+
+  function sync() {
+    grid.querySelectorAll("[data-anim-card]").forEach((card) => {
+      card.classList.toggle("is-on", card.querySelector("input").checked);
+    });
+  }
+  grid.addEventListener("change", sync);
+  sync();
+
+  grid.querySelectorAll("[data-anim-preview]").forEach((box) => {
+    const key = box.dataset.animPreview;
+    const stage = box.querySelector(".auction-anim-stage");
+    stage.style.width = `${STAGE_W}px`;
+    stage.style.height = `${STAGE_H}px`;
+    let run = null;
+    let visible = false;
+    let timer = 0;
+    const fit = () => {
+      stage.style.transform = `scale(${box.clientWidth / STAGE_W})`;
+    };
+    function start() {
+      clearTimeout(timer);
+      if (!visible || !A[key]) return;
+      run = A[key](stage, demoRoll(key), { labels, muted: () => true, donor: labels.demoDonor || "" });
+      run.done.then(() => {
+        run = null;
+        if (!reduce) timer = setTimeout(start, 1600);
+      });
+    }
+    new ResizeObserver(fit).observe(box);
+    fit();
+    new IntersectionObserver((entries) => {
+      const was = visible;
+      visible = entries[entries.length - 1].isIntersecting;
+      if (visible && !was && !run) start();
+      if (!visible && run) {
+        clearTimeout(timer);
+        const r = run;
+        run = null;
+        r.skip();
+      }
+    }).observe(box);
+  });
 })();

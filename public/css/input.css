@@ -3705,9 +3705,10 @@ html.js [data-quiz-rest] {
 .luck-cell-win { transform: scale(1.12); outline: 3px solid #facc15; box-shadow: 0 0 40px rgb(250 204 21 / .6); transition: transform 300ms cubic-bezier(.3, 1.6, .5, 1); }
 
 .luck-pinball { display: flex; gap: 1rem; align-items: center; height: min(66vh, 38rem); }
-.luck-pinball-table { height: 100%; aspect-ratio: 400 / 620; border-radius: 1rem; box-shadow: 0 20px 50px rgb(0 0 0 / .7); }
+.luck-pinball-table { height: 100%; aspect-ratio: 420 / 680; border-radius: 1rem; box-shadow: 0 20px 50px rgb(0 0 0 / .7), inset 0 0 0 3px #3b2d6b; }
 .luck-pinball-side { width: 13rem; display: flex; flex-direction: column; gap: .6rem; }
-.luck-pinball-score { display: flex; flex-direction: column; background: #0c0d10; border: 1px solid #2a2e37; border-radius: .6rem; padding: .6rem .8rem; position: relative; }
+.luck-pinball-score { display: flex; flex-direction: column; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .25) 0 1px, transparent 1px 3px), #120a02; border: 2px solid #3a2a12; border-radius: .6rem; padding: .6rem .8rem; position: relative; box-shadow: inset 0 0 18px rgb(0 0 0 / .8); }
+.luck-pinball-ticker { min-height: 1.1rem; font-style: normal; font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fb923c; text-shadow: 0 0 8px rgb(251 146 60 / .8); }
 .luck-pinball-score span { font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; color: #8a8f99; }
 .luck-pinball-score b { font-family: ui-monospace, monospace; font-size: 2rem; color: #fb923c; text-shadow: 0 0 12px rgb(251 146 60 / .6); font-variant-numeric: tabular-nums; }
 .luck-pinball-score i { position: absolute; right: .6rem; top: .5rem; font-style: normal; font-weight: 800; font-size: .8rem; color: var(--auc-gold, #facc15); border: 1px solid #a16207; border-radius: .3rem; padding: 0 .3rem; }
@@ -3720,6 +3721,49 @@ html.js [data-quiz-rest] {
 .luck-pinball-mults li.on { background: #dc2626; color: #fff; }
 .luck-pinball-mults li.on span:last-child { color: #fee2e2; }
 @media (max-width: 640px) { .luck-pinball { flex-direction: column; height: auto; } .luck-pinball-table { height: 55vh; } }
+
+/* Plinko, darts, golf, fishing: one canvas each (public/js/auction-luck-kit.js), sized by its own
+   aspect ratio inside the overlay. */
+.luck-plinko, .luck-darts, .luck-golf { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+.luck-canvas { display: block; height: auto; width: min(94vw, calc(min(68vh, 42rem) * var(--ar, 1))); border-radius: 1rem; box-shadow: 0 20px 50px rgb(0 0 0 / .7); }
+.luck-darts-board { box-shadow: none; }
+.luck-canvas-note { min-height: 1.3rem; color: #d1d5db; font-size: 1rem; font-weight: 700; }
+.luck-fishing { display: flex; gap: 1rem; align-items: center; }
+.luck-fishing-main { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+.luck-fishing .luck-canvas { width: min(calc(94vw - 12rem), calc(min(60vh, 36rem) * var(--ar, 1))); }
+.luck-fishing-bucket { width: 11rem; align-self: stretch; max-height: min(60vh, 36rem); display: flex; flex-direction: column; background: #0c0d10; border: 1px solid #2a2e37; border-radius: .8rem; padding: .7rem; overflow: hidden; }
+.luck-fishing-bucket-head { font-weight: 800; color: #e5e7eb; margin-bottom: .5rem; }
+.luck-fishing-bucket ul { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; overflow-y: auto; }
+.luck-fishing-bucket ul[data-empty]::before { content: attr(data-empty); color: #6b7280; font-size: .85rem; }
+.luck-fishing-bucket li { border: 1px solid; border-radius: .4rem; padding: .1rem .4rem; font-size: .85rem; font-weight: 800; background: #15171c; }
+.luck-fishing-bucket li.is-new { animation: auction-pop 400ms cubic-bezier(.3, 1.6, .5, 1); box-shadow: 0 0 14px rgb(250 204 21 / .6); }
+@media (max-width: 640px) { .luck-fishing { flex-direction: column; } .luck-fishing .luck-canvas { width: 94vw; } .luck-fishing-bucket { width: 94vw; max-height: 7rem; } }
+
+/* Settings: the odds bar's boundaries are handles (public/js/auction-settings.js). */
+.auction-odds-handle { position: absolute; top: 0; bottom: 0; width: 14px; transform: translateX(-50%); cursor: ew-resize; z-index: 1; outline: none; }
+.auction-odds-handle::before { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 3px; transform: translateX(-50%); border-radius: 2px; background: rgb(255 255 255 / .55); box-shadow: 0 0 0 1px rgb(0 0 0 / .45); transition: background 120ms, width 120ms; }
+.auction-odds-handle:hover::before, .auction-odds-handle:focus-visible::before, .auction-odds-handle.is-dragging::before { width: 5px; background: #fff; }
+
+/* Settings: an animation is a card; ticked = lit. The preview window scales a full-size stage down
+   (public/js/auction-settings.js sets the scale). */
+.auction-anim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+@media (max-width: 720px) { .auction-anim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.auction-anim-card { display: flex; flex-direction: column; gap: .5rem; padding: .6rem; border-radius: .75rem; border: 2px solid #262a33; background: #121418; cursor: pointer; opacity: .62; filter: saturate(.55); transition: border-color 150ms, box-shadow 150ms, opacity 150ms, filter 150ms, transform 150ms; }
+.auction-anim-card:hover { opacity: .85; transform: translateY(-1px); }
+.auction-anim-card.is-on, .auction-anim-card:has(input:checked) { opacity: 1; filter: none; border-color: #f59e0b; background: #1b160b; box-shadow: 0 0 0 1px #f59e0b, 0 0 22px rgb(245 158 11 / .35); }
+.auction-anim-card:has(input:focus-visible) { outline: 2px solid #fde047; outline-offset: 2px; }
+.auction-anim-head { display: flex; align-items: center; justify-content: space-between; }
+.auction-anim-name { font-weight: 700; color: #e5e7eb; font-size: .9rem; }
+.auction-anim-check { width: 1.3rem; height: 1.3rem; border-radius: 999px; display: grid; place-items: center; font-size: .75rem; font-weight: 900; border: 1px solid #3f444f; color: transparent; }
+.auction-anim-card.is-on .auction-anim-check, .auction-anim-card:has(input:checked) .auction-anim-check { background: #f59e0b; border-color: #f59e0b; color: #1c1206; }
+.auction-anim-preview { position: relative; display: block; width: 100%; aspect-ratio: 960 / 620; overflow: hidden; border-radius: .5rem; background: radial-gradient(ellipse at 50% 100%, rgb(161 98 7 / .18), transparent 60%), #0f1115; pointer-events: none; }
+.auction-anim-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
+.auction-anim-stage .luck-pinball { height: 590px; }
+.auction-anim-stage .luck-pinball-table { height: 590px; }
+.auction-anim-stage .luck-canvas { width: min(940px, calc(560px * var(--ar, 1))); }
+.auction-anim-stage .luck-fishing .luck-canvas { width: min(720px, calc(470px * var(--ar, 1))); }
+.auction-anim-stage .luck-fishing-bucket { max-height: 560px; }
+.auction-anim-stage .luck-case { width: 900px; }
 @media (prefers-reduced-motion: reduce) { .auction-wheel-pointer.flick, .auction-wheel-banner, .auction-luck-result { animation: none; } }
 /* Auction rules editor (views/auctionSettings.ejs) and the rules panel it previews. */
 .auction-rte-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .35rem; margin-bottom: .5rem; border: 1px solid #262626; border-radius: .5rem; background: #0a0a0a; }

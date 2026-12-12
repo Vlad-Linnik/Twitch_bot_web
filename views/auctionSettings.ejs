@@ -107,7 +107,7 @@
             <%= t('auction.settings.rtl') %> = <span data-rtl>…</span>×
           </span>
         </div>
-        <div data-odds-bar class="flex h-7 w-full overflow-hidden rounded-md mb-3" aria-hidden="true"></div>
+        <div data-odds-bar class="relative flex h-7 w-full overflow-hidden rounded-md mb-3 select-none touch-none"></div>
         <div data-odds class="space-y-2">
           <% luck.odds.forEach(function (o) { %>
             <div class="flex items-center gap-2" data-odds-row>
@@ -126,9 +126,20 @@
 
       <div>
         <span class="<%= labelClass %>"><%= t('auction.settings.animations') %></span>
-        <div class="flex flex-wrap gap-4">
-          <label class="flex items-center gap-2 text-sm text-neutral-200"><input type="checkbox" name="animCase" value="1" class="accent-amber-500" <%= luck.animations.case ? 'checked' : '' %> /> <%= t('auction.settings.anim.case') %></label>
-          <label class="flex items-center gap-2 text-sm text-neutral-200"><input type="checkbox" name="animPinball" value="1" class="accent-amber-500" <%= luck.animations.pinball ? 'checked' : '' %> /> <%= t('auction.settings.anim.pinball') %></label>
+        <%# A card per animation: the checkbox inside is what the form posts (no JS needed); the
+            window under the name plays the real animation, small and muted, on a demo roll from
+            the odds above (public/js/auction-settings.js). %>
+        <div class="auction-anim-grid" data-anim-cards>
+          <% ['case', 'pinball', 'plinko', 'darts', 'golf', 'fishing'].forEach(function (key) { const field = 'anim' + key[0].toUpperCase() + key.slice(1); %>
+            <label class="auction-anim-card" data-anim-card="<%= key %>">
+              <input type="checkbox" name="<%= field %>" value="1" class="sr-only" <%= luck.animations[key] ? 'checked' : '' %> />
+              <span class="auction-anim-head">
+                <span class="auction-anim-name"><%= t('auction.settings.anim.' + key) %></span>
+                <span class="auction-anim-check" aria-hidden="true">✓</span>
+              </span>
+              <span class="auction-anim-preview" data-anim-preview="<%= key %>" aria-hidden="true"><span class="auction-anim-stage"></span></span>
+            </label>
+          <% }) %>
         </div>
         <p class="<%= hintClass %>"><%= t('auction.settings.animationsHint') %></p>
       </div>
@@ -201,7 +212,16 @@
   </form>
 </main>
 
+<script type="application/json" id="auction-luck-labels"><%- safeJson(t('auction.luck')) %></script>
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-sound.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-kit.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-case.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-pinball.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-plinko.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-darts.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-golf.js') %>" defer></script>
+<script src="<%= asset('/js/auction-luck-fishing.js') %>" defer></script>
 <script src="<%= asset('/js/auction-settings.js') %>" defer></script>
 <%- include('partials/foot') %>

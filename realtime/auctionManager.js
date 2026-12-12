@@ -10,7 +10,10 @@
 // boot for every channel that had "take donations" switched on.
 //
 // Luck is rolled HERE, with crypto randomness, and written into the state before any tab animates
-// it: the case and the pinball table show a result that already exists.
+// it: every animation (case, pinball, plinko, darts, golf, fishing) shows a result that already
+// exists. A roll also gets a `seed`, which fixes the look that is not the outcome - where the dart
+// sticks, which fish of that multiplier is pulled out - so the same donor's later rolls can draw
+// the earlier ones where they were (`past`, see pastRolls in lib/auctionState.js).
 const crypto = require("crypto");
 const auctionRepo = require("../db/auctionRepo");
 const channelsRepo = require("../db/channelsRepo");
@@ -405,9 +408,10 @@ async function handleCommand(session, ws, principal, msg) {
       result = s.roll(asId(msg.id), { odds: luck.odds, u: uniform(), now });
       if (result.ok) {
         const d = result.donation;
-        Object.assign(d.roll, chooseAnimation(luck, d, d.roll.odds, d.roll.index));
+        Object.assign(d.roll, chooseAnimation(luck, d, d.roll.odds, d.roll.index), { seed: crypto.randomInt(1, 2 ** 31 - 1) });
         // Every open tab plays it; the one that pressed the button is told it was its own.
-        session.broadcast({ type: "rolled", donationId: d.id, donor: d.donor, message: d.message, roll: d.roll });
+        const roll = { ...d.roll, past: s.pastRolls(d) };
+        session.broadcast({ type: "rolled", donationId: d.id, donor: d.donor, message: d.message, roll });
         result = { ok: true };
       }
       break;
