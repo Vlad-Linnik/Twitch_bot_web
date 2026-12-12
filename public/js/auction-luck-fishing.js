@@ -119,18 +119,41 @@
         });
       }
     }
+    const bobber = { x: 360 + Math.random() * 180, y: WATER - 2, dip: 0 };
+    const HOOK = { x: bobber.x, y: WATER + 36 };
+
+    // Only fish near the hook react to it: every fish that has a part to play (the one that bites,
+    // the two in the tease, the decoys) is the nearest of its pool, and one that is still farther
+    // than NEAR is moved within reach before the first frame - nobody has seen where it was.
+    const NEAR = 190;
+    const dist = (f) => Math.hypot(f.x - HOOK.x, f.y - HOOK.y);
+    const nearest = (pool) => pool.slice().sort((a, b) => dist(a) - dist(b))[0];
+    function bringNear(f) {
+      if (dist(f) <= NEAR) return;
+      for (let tries = 0; tries < 20; tries++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 90 + Math.random() * (NEAR - 100);
+        const x = HOOK.x + Math.cos(a) * r;
+        const y = HOOK.y + 30 + Math.abs(Math.sin(a)) * r * 0.8;
+        if (x < 40 || x > W - 40 || y > SAND - 40) continue;
+        f.x = x;
+        f.y = y;
+        return;
+      }
+      f.x = HOOK.x + (f.x < HOOK.x ? -1 : 1) * 120;
+      f.y = HOOK.y + 70;
+    }
+
     // On ×0 the fish that bites is any of the school (half the time one of the top kind, for the
     // heartbreak), and how it is lost is picked here: slipping the hook or the crab.
     const escape = roll.m === 0;
-    let catchFish = fish.find((f) => f.m === roll.m);
+    let catchFish = nearest(fish.filter((f) => f.m === roll.m));
     if (!catchFish) {
       const topM = ms[ms.length - 1];
-      const pool = Math.random() < 0.5 ? fish.filter((f) => f.m === topM) : fish;
-      catchFish = pool[Math.floor(Math.random() * pool.length)];
+      catchFish = nearest(Math.random() < 0.5 ? fish.filter((f) => f.m === topM) : fish);
     }
+    bringNear(catchFish);
     const loss = escape ? (Math.random() < 0.5 ? "slip" : "crab") : null;
-    const bobber = { x: 360 + Math.random() * 180, y: WATER - 2, dip: 0 };
-    const HOOK = { x: bobber.x, y: WATER + 36 };
 
     // The tease, decided up front and only for the show.
     let scenario = null;
@@ -142,13 +165,15 @@
       scenario = "spooked";
       const topM = Math.max(...bigger.map((f) => f.m));
       const pool = Math.random() < 0.65 ? bigger.filter((f) => f.m === topM) : bigger;
-      teaser = pool[Math.floor(Math.random() * pool.length)];
+      teaser = nearest(pool);
       spooker = catchFish;
     } else if (!bigger.length && smaller.length && Math.random() < 0.6) {
       scenario = "chase";
       teaser = catchFish;
-      spooker = smaller[Math.floor(Math.random() * smaller.length)];
+      spooker = nearest(smaller);
     }
+    if (teaser) bringNear(teaser);
+    if (spooker) bringNear(spooker);
     const BITE_MS = scenario === "spooked" ? 4700 : scenario === "chase" ? 4900 : 4000;
     const ESCAPE_AT = REEL_MS * 0.55;
     // The crab: walks under the spot by CRAB_RISE, shoots up, snips at CRAB_CUT (reel time), sinks
@@ -164,7 +189,8 @@
     const nibbles = scenario
       ? [3150, 3650, BITE_MS - 350]
       : [1700 + Math.random() * 300, 2500 + Math.random() * 300, 3200 + Math.random() * 300];
-    const decoys = scenario ? [] : fish.filter((f) => f !== catchFish).sort(() => Math.random() - 0.5).slice(0, 2);
+    const decoys = scenario ? [] : fish.filter((f) => f !== catchFish).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
+    decoys.forEach(bringNear);
 
     // Scenery.
     const ripples = [];
@@ -443,11 +469,53 @@
       g.fillStyle = "#78350f";
       g.fillRect(0, WATER - 14, 130, 12);
       for (const x of [20, 70, 120]) g.fillRect(x, WATER - 4, 6, 40);
+      // A folding chair: crossed legs on the planks, a canvas seat and back.
+      const P = WATER - 14; // the planks' top
+      g.lineCap = "round";
+      g.strokeStyle = "#9ca3af";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(68, P - 12);
+      g.lineTo(90, P);
+      g.moveTo(90, P - 12);
+      g.lineTo(68, P);
+      g.moveTo(69, P - 12);
+      g.lineTo(66, P - 40);
+      g.stroke();
+      g.fillStyle = "#15803d";
+      g.beginPath();
+      g.moveTo(65, P - 40);
+      g.lineTo(71, P - 40);
+      g.lineTo(73, P - 15);
+      g.lineTo(68, P - 15);
+      g.closePath();
+      g.fill();
+      g.fillRect(66, P - 15, 27, 4);
+      // The angler: seated, legs forward and down to the planks, a hand on the rod.
       g.fillStyle = "#1f2937";
       g.beginPath();
       g.arc(80, WATER - 62, 10, 0, Math.PI * 2);
       g.fill();
-      g.fillRect(74, WATER - 52, 12, 30);
+      g.fillRect(74, WATER - 52, 12, 24);
+      g.strokeStyle = "#334155";
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(80, P - 15);
+      g.lineTo(101, P - 16);
+      g.lineTo(104, P - 2);
+      g.stroke();
+      g.fillStyle = "#111827";
+      g.beginPath();
+      g.ellipse(107, P - 2, 6, 3, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "#1f2937";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(84, WATER - 47);
+      g.lineTo(95, WATER - 37);
+      g.lineTo(92, WATER - 45);
+      g.stroke();
+      g.lineCap = "butt";
       g.fillStyle = "#b45309";
       g.beginPath();
       g.moveTo(66, WATER - 70);
