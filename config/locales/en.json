@@ -5331,6 +5331,11 @@
       "golfOut": "Out of bounds! The ball left the course.",
       "fishingWait": "Waiting for a bite…",
       "fishingBite": "A bite! Strike!",
+      "fishingBig": "Whoa, a big one is coming…",
+      "fishingSpooked": "Spooked! A tiddler scared it off.",
+      "fishingChase": "Shoo, tiddler! The big one chased it off.",
+      "fishingEscape": "It got away! The hook is empty.",
+      "fishingCrab": "A crab cut the line and dragged the catch to the bottom!",
       "bucket": "Bucket",
       "bucketEmpty": "Empty so far",
       "demoDonor": "Donor"
