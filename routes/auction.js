@@ -85,11 +85,25 @@ router.get("/:channel/auction", requireLevel(1), async (req, res, next) => {
       settings: config.settings,
       platforms: platformView(config),
       animations: Luck.ANIMATION_KEYS,
+      luckSummary: luckSummary(config.settings.luck),
     });
   } catch (err) {
     next(err);
   }
 });
+
+// The luck badge beside the auction's tabs: RTL and each multiplier's chance, from the same
+// lib/auctionLuck.js the server rolls with. Outcomes with no weight are left out - they never come up.
+function luckSummary(luck) {
+  if (!luck || !luck.enabled) return null;
+  const shares = Luck.chances(luck.odds);
+  return {
+    rtl: Luck.rtl(luck.odds),
+    odds: luck.odds.map((o, i) => ({ m: o.m, pct: shares[i] * 100 })).filter((o) => o.pct > 0),
+    keywords: luck.keywords.filter((k) => !k.startsWith("+")),
+    minAmount: luck.minAmount,
+  };
+}
 
 // The emotes the wheel's centre may show (the picker beside the wheel), and one popular one - the
 // page asks for it again when the first render had none (the emote sets were still loading after a

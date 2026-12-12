@@ -59,6 +59,7 @@
   let reqId = 0;
   const waiting = new Map();
   let S = null; // the last state
+  let editing = null; // the lot being renamed in its row: { id, value, caret, selectAll } (renameBox)
   let view = { status: {}, receiving: false, platforms: [] };
   let clockOffset = 0;
 
@@ -261,11 +262,23 @@
           nameBox.appendChild(img);
         }
       }
-      const name = el("span", "auction-lot-title", lot.name);
-      name.dataset.title = "";
-      name.title = L.lots.rename;
-      name.addEventListener("dblclick", () => renameLot(lot));
-      nameBox.appendChild(name);
+      if (editing && editing.id === lot.id) {
+        nameBox.appendChild(renameBox(lot));
+      } else {
+        const name = el("span", "auction-lot-title", lot.name);
+        name.dataset.title = "";
+        name.title = L.lots.rename;
+        name.tabIndex = 0;
+        name.setAttribute("role", "button");
+        name.addEventListener("click", () => renameLot(lot));
+        name.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === "F2") {
+            e.preventDefault();
+            renameLot(lot);
+          }
+        });
+        nameBox.appendChild(name);
+      }
       if (lot.info && lot.info.year) nameBox.appendChild(el("span", "auction-lot-year", `(${lot.info.year})`));
       if (lot.info) {
         const chips = cardChips(lot.info);
@@ -427,9 +440,54 @@
     if (result === "ok" && term) send("lot.alias", { lotId: lot.id, term });
   }
 
+  // Renaming happens in the row itself. The lots are redrawn on every state update, so the draft
+  // (text and caret) lives here and the redraw puts the field back with it, focused.
+
   function renameLot(lot) {
-    const name = prompt(L.lots.rename, lot.name);
-    if (name && name.trim() && name.trim() !== lot.name) send("lot.rename", { id: lot.id, name: name.trim() });
+    editing = { id: lot.id, value: lot.name, caret: lot.name.length, selectAll: true };
+    render();
+  }
+
+  function renameBox(lot) {
+    const input = el("input", "auction-input auction-lot-rename");
+    input.value = editing.value;
+    input.maxLength = 120;
+    input.setAttribute("aria-label", L.lots.rename);
+    const draft = editing;
+    let done = false;
+    const finish = (save) => {
+      if (done || editing !== draft) return;
+      done = true;
+      editing = null;
+      const name = input.value.trim();
+      if (save && name && name !== lot.name) send("lot.rename", { id: lot.id, name });
+      render();
+    };
+    input.addEventListener("input", () => {
+      draft.value = input.value;
+      draft.caret = input.selectionStart;
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+    // A redraw removes this field from the page, and that blur is not the streamer leaving it.
+    input.addEventListener("blur", () => setTimeout(() => input.isConnected && finish(true), 0));
+    // The row is in the page by the time this runs: renderLots appends it synchronously.
+    queueMicrotask(() => {
+      if (!input.isConnected) return;
+      input.focus();
+      if (draft.selectAll) {
+        input.select();
+        draft.selectAll = false;
+      } else input.setSelectionRange(draft.caret, draft.caret);
+    });
+    return input;
   }
 
   // The card popover beside a lot's cover.

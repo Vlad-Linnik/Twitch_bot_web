@@ -15,6 +15,26 @@
       <button type="button" role="tab" class="auction-tab" data-tab="lots" aria-selected="true"><%= t('auction.tabs.lots') %></button>
       <button type="button" role="tab" class="auction-tab" data-tab="wheel" aria-selected="false"><%= t('auction.tabs.wheel') %></button>
     </nav>
+    <% if (luckSummary) {
+      const fmt = (n, d) => Number(n).toLocaleString(locale === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: d });
+      const rtlText = fmt(luckSummary.rtl, 2);
+      const quote = (k) => locale === 'ru' ? '«' + k + '»' : '"' + k + '"';
+    %>
+      <%# The luck in effect: RTL on the badge, what it means and the odds on hover or focus. %>
+      <div class="auction-luck-pill" tabindex="0" aria-describedby="auction-luck-tip">
+        <span class="auction-luck-pill-label">🎲 <%= t('auction.luckBadge.active') %></span>
+        <span class="auction-luck-pill-rtl">RTL <%= rtlText %>×</span>
+        <div class="auction-luck-tip" role="tooltip" id="auction-luck-tip">
+          <p><%= t('auction.luckBadge.how', { words: (function (w) { return w.length > 1 ? w.slice(0, -1).join(', ') + t('auction.luckBadge.or') + w[w.length - 1] : w.join(''); })(luckSummary.keywords.map(quote)) }) %><% if (luckSummary.minAmount > 0) { %> <%= t('auction.luckBadge.min', { sum: fmt(luckSummary.minAmount, 2) + ' ' + settings.currency }) %><% } %></p>
+          <ul class="auction-luck-tip-odds">
+            <% luckSummary.odds.forEach(function (o) { %>
+              <li class="<%= o.m === 0 ? 'is-burn' : '' %>"><b>×<%= o.m %></b> <%= fmt(o.pct, o.pct < 1 ? 1 : 0) %>%</li>
+            <% }) %>
+          </ul>
+          <p><b class="text-amber-300">RTL <%= rtlText %>×</b> — <%= t('auction.luckBadge.rtl', { sum: fmt(100 * luckSummary.rtl, 0) }) %></p>
+        </div>
+      </div>
+    <% } %>
     <%# One volume for every sound of the auction (public/js/auction-volume.js). %>
     <label class="ml-auto flex items-center gap-2 text-sm text-neutral-400" title="<%= t('auction.volumeHint') %>">
       <span aria-hidden="true">🔊</span>

@@ -396,3 +396,50 @@
     S.verdict(4);
   });
 })();
+
+// "Changed and not saved": the form's fields are compared with what they held once every script
+// above had filled them (the rules editor writes its hidden field on load and on every edit), so
+// undoing a change by hand clears the mark again. While something is unsaved the save button sticks
+// to the bottom of the window and leaving the page asks first.
+(function () {
+  "use strict";
+  const form = document.querySelector("[data-auction-settings]");
+  const bar = form && form.querySelector("[data-save-bar]");
+  if (!form || !bar) return;
+  const mark = bar.querySelector("[data-unsaved]");
+  let labels = {};
+  try {
+    labels = JSON.parse(document.getElementById("auction-settings-labels").textContent);
+  } catch (_) {}
+  const snapshot = () => new URLSearchParams(new FormData(form)).toString();
+  let saved = null;
+  let dirty = false;
+  let submitting = false;
+
+  function check() {
+    if (saved === null) return;
+    dirty = snapshot() !== saved;
+    bar.classList.toggle("is-dirty", dirty);
+    mark.hidden = !dirty;
+  }
+  // Some controls change fields without an input event (the odds bar's drag, the editor's toolbar),
+  // so a pointer release or a key is checked too, after the handler that made the change.
+  const later = () => setTimeout(check, 0);
+  ["input", "change"].forEach((type) => form.addEventListener(type, later));
+  ["pointerup", "keyup", "click"].forEach((type) => form.addEventListener(type, later));
+  form.addEventListener("submit", () => {
+    submitting = true;
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (!dirty || submitting) return;
+    e.preventDefault();
+    e.returnValue = labels.unsavedLeave || "";
+    return e.returnValue;
+  });
+  function start() {
+    saved = snapshot();
+    check();
+  }
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start);
+})();

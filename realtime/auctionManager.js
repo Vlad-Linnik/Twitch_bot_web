@@ -202,13 +202,14 @@ class Session {
   // --- lot cards ---------------------------------------------------------------------------------
 
   lookupLots() {
-    if (!this.settings || !this.settings.lookup) return;
+    const kinds = this.settings && this.settings.lookup;
+    if (!kinds || (!kinds.games && !kinds.films)) return;
     for (const lot of this.state.lots) {
       if (lot.info || lot.infoOff || this.lookedUp.get(lot.id) === lot.name) continue;
       const { id, name } = lot;
       this.lookedUp.set(id, name);
       lotLookup()
-        .guess(name)
+        .guess(name, kinds)
         .then((info) => info && this.state.setLotInfo(id, info, name))
         .catch((err) => console.error(`[auction] ${this.channelLogin}: lookup failed:`, err.message));
     }
@@ -365,7 +366,7 @@ async function handleCommand(session, ws, principal, msg) {
     case "lot.candidates": {
       const lot = s.lot(asId(msg.id));
       if (!lot) return reply({ ok: false, error: "noLot" });
-      return reply({ ok: true, id: lot.id, candidates: await lotLookup().candidates(asText(msg.query, 100) || lot.name) });
+      return reply({ ok: true, id: lot.id, candidates: await lotLookup().candidates(asText(msg.query, 100) || lot.name, session.settings.lookup) });
     }
     case "donation.add": {
       // "Add as a donation": the streamer's own test of the luck and the placing, typed by hand.

@@ -42,10 +42,20 @@
           <%= t('auction.settings.ratesBy') %><a class="underline hover:text-neutral-300" href="https://www.exchangerate-api.com" rel="noopener" target="_blank">Rates By Exchange Rate API</a><% if (ratesInfo && ratesInfo.updatedAt) { %>, <%= t('auction.settings.ratesUpdated', { date: new Date(ratesInfo.updatedAt).toISOString().slice(0, 10) }) %><% } %>.
         </p>
       </div>
-      <label class="flex items-start gap-3 text-sm text-neutral-200">
-        <input type="checkbox" name="lookup" value="1" class="mt-1 accent-amber-500" <%= settings.lookup ? 'checked' : '' %> />
-        <span><%= t('auction.settings.lookup') %><span class="block <%= hintClass %>"><%= t('auction.settings.lookupHint') %></span></span>
-      </label>
+      <fieldset>
+        <legend class="<%= labelClass %>"><%= t('auction.settings.lookupModes') %></legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex items-start gap-3 rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2.5 text-sm text-neutral-200 cursor-pointer hover:border-neutral-700">
+            <input type="checkbox" name="lookupGames" value="1" class="mt-1 accent-amber-500" <%= settings.lookup.games ? 'checked' : '' %> />
+            <span>🎮 <%= t('auction.settings.lookupGames') %><span class="block <%= hintClass %>"><%= t('auction.settings.lookupGamesHint') %></span></span>
+          </label>
+          <label class="flex items-start gap-3 rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2.5 text-sm text-neutral-200 cursor-pointer hover:border-neutral-700">
+            <input type="checkbox" name="lookupFilms" value="1" class="mt-1 accent-amber-500" <%= settings.lookup.films ? 'checked' : '' %> />
+            <span>🎬 <%= t('auction.settings.lookupFilms') %><span class="block <%= hintClass %>"><%= t('auction.settings.lookupFilmsHint') %></span></span>
+          </label>
+        </div>
+        <p class="<%= hintClass %>"><%= t('auction.settings.lookupHint') %></p>
+      </fieldset>
       <div data-rules-editor>
         <span class="<%= labelClass %>"><%= t('auction.settings.rules') %></span>
         <div class="auction-rte-toolbar" role="toolbar" aria-label="<%= t('auction.settings.rules') %>">
@@ -217,13 +227,16 @@
       <p class="<%= hintClass %>"><%= t('auction.wheel.surpriseHint') %></p>
     </section>
 
-    <div class="flex justify-end">
+    <%# Sticky while something is changed and not saved (public/js/auction-settings.js, the last block). %>
+    <div class="auction-save-bar flex items-center justify-end gap-3" data-save-bar>
+      <span class="mr-auto text-sm text-amber-300" data-unsaved hidden>● <%= t('auction.settings.unsaved') %></span>
       <button type="submit" class="<%= buttonClass %>"><%= t('auction.settings.save') %></button>
     </div>
   </form>
 </main>
 
 <script src="<%= asset('/js/auction-volume.js') %>"></script>
+<script type="application/json" id="auction-settings-labels"><%- safeJson({ unsavedLeave: t('auction.settings.unsavedLeave') }) %></script>
 <script type="application/json" id="auction-luck-labels"><%- safeJson(t('auction.luck')) %></script>
 <script src="<%= asset('/js/shared/auction-luck.js') %>" defer></script>
 <script src="<%= asset('/js/shared/auction-rules.js') %>" defer></script>
