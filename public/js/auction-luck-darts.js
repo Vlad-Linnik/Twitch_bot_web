@@ -5,7 +5,12 @@
 //
 // The outcome is the server's (realtime/auctionManager.js) and is fixed before the throw: the
 // point the dart sticks in is inside one of the rolled multiplier's cells (picked by area), away
-// from its edges, chosen by the roll's seed. The aim drifts around and settles there; it never decides anything.
+// from its edges, chosen by the roll's seed.
+//
+// The aim is where the thrower WANTS the dart, and nobody aims at x0: it settles on a point near
+// the hit that lies in a cell of any other multiplier, and the dart lands a little off it - in
+// the x0 next door, if that is what was rolled. The aim is drawn from the hit, never the other way
+// round, so it changes nothing of the odds or the RTL.
 //
 // The same donor's earlier darts of this auction (roll.past, anonymous donors have none) stay
 // stuck in the board where they hit - the point comes from their seed again.
@@ -71,6 +76,44 @@
     return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, tilt: (rnd() - 0.5) * 0.5, hue: Math.floor(rnd() * 360), cell };
   }
 
+  // The cell under a point of the board, or null off it.
+  function cellAt(board, x, y) {
+    const r = Math.hypot(x - CX, y - CY) / R;
+    if (r >= 1) return null;
+    const step = (Math.PI * 2) / board.sectors;
+    const a = Math.atan2(y - CY, x - CX);
+    const k = Math.floor((((a + Math.PI / 2 + step / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / step) % board.sectors;
+    return board.cells.find((c) => r >= c.r0 && r < c.r1 && (c.sector < 0 || c.sector === k)) || null;
+  }
+
+  // Where the thrower aims: a point near the hit, in a cell that is not x0 and away from the
+  // board's rim. Usually a short miss (a dart never lands exactly where it was aimed); when the hit
+  // is in a wide x0 cell, the nearest other multiplier, searched outwards. A board with nothing but
+  // x0 has no such point, and there the aim is the hit itself.
+  function aimPoint(board, hit, seed) {
+    const rnd = window.AuctionLuck.rng((seed ^ 0x5bd1e995) >>> 0);
+    // The whole neighbourhood the settled aim still trembles over should be clear of x0, not just
+    // its centre; where the other multipliers are only thin rings too narrow for that, the margin
+    // shrinks.
+    const clear = (x, y) => {
+      const c = cellAt(board, x, y);
+      return c && c.m !== 0 && Math.hypot(x - CX, y - CY) < R * 0.96;
+    };
+    for (const margin of [9, 5, 0]) {
+      const ok = (x, y) => clear(x, y) && (!margin || [0, 1, 2, 3, 4, 5, 6, 7].every((i) => clear(x + Math.cos(i * 0.785) * margin, y + Math.sin(i * 0.785) * margin)));
+      for (let tries = 0; tries < 400; tries++) {
+        // The search radius grows slowly: the first tries stay within a natural miss.
+        const reach = 6 + Math.min(tries, 200) * 0.75;
+        const d = reach * (0.5 + rnd() * 0.5);
+        const a = rnd() * Math.PI * 2;
+        const x = hit.x + Math.cos(a) * d;
+        const y = hit.y + Math.sin(a) * d;
+        if (ok(x, y)) return { x, y };
+      }
+    }
+    return { x: hit.x, y: hit.y };
+  }
+
   function play(stage, roll, opts = {}) {
     S.setMuted(opts.muted && opts.muted());
     const labels = opts.labels || {};
@@ -87,6 +130,7 @@
     }
 
     const hit = hitPoint(board, roll.m, roll.seed || 1) || { x: CX, y: CY, tilt: 0, hue: 30, cell: null };
+    const aim = aimPoint(board, hit, roll.seed || 1);
     const past = (roll.past || []).filter((p) => p.animation === "darts").map((p) => hitPoint(board, p.m, p.seed)).filter(Boolean);
 
     const wrap = document.createElement("div");
@@ -105,8 +149,8 @@
       const u = Math.min(1, t / AIM_MS);
       const spread = (1 - K.ease.out(u)) * R * 0.75 + 6;
       return {
-        x: hit.x + spread * (Math.sin(t / 430 + wob[0]) * 0.7 + Math.sin(t / 170 + wob[1]) * 0.3),
-        y: hit.y + spread * (Math.cos(t / 510 + wob[2]) * 0.7 + Math.sin(t / 210 + wob[3]) * 0.3),
+        x: aim.x + spread * (Math.sin(t / 430 + wob[0]) * 0.7 + Math.sin(t / 170 + wob[1]) * 0.3),
+        y: aim.y + spread * (Math.cos(t / 510 + wob[2]) * 0.7 + Math.sin(t / 210 + wob[3]) * 0.3),
       };
     }
 
